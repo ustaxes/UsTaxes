@@ -25,6 +25,17 @@ export default class Schedule1 extends F1040Attachment {
     this.f1040.f8889.isNeeded() ||
     (this.f1040.f8889Spouse?.isNeeded() ?? false) ||
     (this.f1040.scheduleC?.isNeeded() ?? false) ||
+    (this.f1040.info.otherIncome?.taxableStateLocalRefunds ?? 0) > 0 ||
+    (this.f1040.info.otherIncome?.unemploymentCompensation ?? 0) > 0 ||
+    this.f1040
+      .f1099Gs()
+      .some(
+        (form) =>
+          form.form.unemploymentCompensation > 0 ||
+          (form.form.taxableStateOrLocalIncomeTaxRefund ?? 0) > 0 ||
+          (form.form.rtaaPayments ?? 0) > 0 ||
+          form.form.taxableGrantAmount > 0
+      ) ||
     (this.f1040.info.otherIncome?.educatorExpenses ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.spouseEducatorExpenses ?? 0) > 0 ||
     this.f1040.info.otherIncome?.iraDeduction !== undefined ||
@@ -37,8 +48,17 @@ export default class Schedule1 extends F1040Attachment {
     (this.f1040.info.otherIncome?.juryDutyFees ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.wagePaidWhileIncarcerated ?? 0) > 0
 
-  l1 = (): number | undefined =>
-    this.f1040.info.otherIncome?.taxableStateLocalRefunds
+  l1 = (): number | undefined => {
+    const refunds = [
+      this.f1040.info.otherIncome?.taxableStateLocalRefunds,
+      ...this.f1040
+        .f1099Gs()
+        .map((form) => form.form.taxableStateOrLocalIncomeTaxRefund)
+    ]
+    return refunds.some((refund) => refund !== undefined)
+      ? sumFields(refunds)
+      : undefined
+  }
   l2a = (): number | undefined => this.f1040.info.otherIncome?.alimonyReceived
   l2b = (): string | undefined =>
     this.f1040.info.otherIncome?.alimonyDivorceDate
@@ -52,8 +72,15 @@ export default class Schedule1 extends F1040Attachment {
   l6 = (): number | undefined => undefined
   l7Box = (): boolean => false
   l7RepaidAmount = (): number | undefined => undefined
-  l7 = (): number | undefined =>
-    this.f1040.info.otherIncome?.unemploymentCompensation
+  l7 = (): number | undefined => {
+    const unemployment = [
+      this.f1040.info.otherIncome?.unemploymentCompensation,
+      ...this.f1040.f1099Gs().map((form) => form.form.unemploymentCompensation)
+    ]
+    return unemployment.some((amount) => amount !== undefined)
+      ? sumFields(unemployment)
+      : undefined
+  }
   l8a = (): number | undefined => this.f1040.info.otherIncome?.netOperatingLoss
   l8b = (): number | undefined => this.f1040.info.otherIncome?.gamblingWinnings
   l8c = (): number | undefined =>
@@ -82,6 +109,18 @@ export default class Schedule1 extends F1040Attachment {
   l8v = (): number | undefined => undefined
 
   l8z = (): number => {
+    const rtaaPayments = this.f1040
+      .f1099Gs()
+      .reduce((sum, f) => sum + (f.form.rtaaPayments ?? 0), 0)
+    const taxableGrants = this.f1040
+      .f1099Gs()
+      .reduce((sum, f) => sum + f.form.taxableGrantAmount, 0)
+    if (rtaaPayments > 0) {
+      this.otherIncomeStrings.add('RTAA Payments')
+    }
+    if (taxableGrants > 0) {
+      this.otherIncomeStrings.add('Taxable Grants')
+    }
     if (
       (this.f1040.f8889.isNeeded() && this.f1040.f8889.l20() > 0) ||
       ((this.f1040.f8889Spouse?.isNeeded() ?? false) &&
@@ -90,8 +129,12 @@ export default class Schedule1 extends F1040Attachment {
     ) {
       this.otherIncomeStrings.add('HSA')
     }
-
-    return sumFields([this.f1040.f8889.l20(), this.f1040.f8889Spouse?.l20()])
+    return sumFields([
+      this.f1040.f8889.l20(),
+      this.f1040.f8889Spouse?.l20(),
+      rtaaPayments,
+      taxableGrants
+    ])
   }
 
   l9 = (): number =>

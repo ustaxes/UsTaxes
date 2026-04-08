@@ -614,6 +614,10 @@ export default class F1040 extends F1040Base {
     this.f1099ssas().reduce(
       (res, f1099) => res + f1099.form.federalIncomeTaxWithheld,
       0
+    ) +
+    this.f1099Gs().reduce(
+      (res, f1099) => res + f1099.form.federalIncomeTaxWithheld,
+      0
     )
 
   // TODO: form(s) W-2G box 4, schedule K-1, form 1042-S, form 8805, form 8288-A

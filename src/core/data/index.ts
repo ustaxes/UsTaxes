@@ -132,8 +132,9 @@ export enum Income1099Type {
   INT = 'INT',
   DIV = 'DIV',
   R = 'R',
+  DA = 'DA',
   SSA = 'SSA',
-  DA = 'DA'
+  G = 'G' 
 }
 
 export interface F1099BData {
@@ -220,6 +221,19 @@ export interface F1099SSAData {
   // benefitsPaid: number
   // benefitsRepaid: number
   netBenefits: number
+  federalIncomeTaxWithheld: number
+}
+
+export interface F1099GData {
+  unemploymentCompensation: number
+  stateOrLocalIncomeTaxRefund: number
+  /** Tax year for the state or local refund in box 2. */
+  stateOrLocalIncomeTaxRefundTaxYear?: string
+  /** Taxable portion of box 2, reported on Schedule 1 line 1. */
+  taxableStateOrLocalIncomeTaxRefund?: number
+  /** Reemployment Trade Adjustment Assistance payments (box 5). */
+  rtaaPayments?: number
+  taxableGrantAmount: number
   federalIncomeTaxWithheld: number
 }
 
@@ -446,6 +460,7 @@ export type Income1099Div = Income1099<Income1099Type.DIV, F1099DivData>
 export type Income1099R = Income1099<Income1099Type.R, F1099RData>
 export type Income1099SSA = Income1099<Income1099Type.SSA, F1099SSAData>
 export type Income1099DA = Income1099<Income1099Type.DA, F1099DAData>
+export type Income1099G = Income1099<Income1099Type.G, F1099GData>
 
 export type Supported1099 =
   | Income1099Int
@@ -454,6 +469,7 @@ export type Supported1099 =
   | Income1099R
   | Income1099SSA
   | Income1099DA
+  | Income1099G
 
 export enum PropertyType {
   singleFamily,

@@ -2,6 +2,7 @@ import type {
   Income1099B,
   Income1099DA,
   Income1099Div,
+  Income1099G,
   Income1099Int,
   Income1099R,
   Income1099SSA,
@@ -118,6 +119,9 @@ export default abstract class F1040Base extends Form {
 
   f1099ssas = (): Income1099SSA[] =>
     this.f1099sByType(Income1099Type.SSA) as Income1099SSA[]
+
+  f1099Gs = (): Income1099G[] =>
+    this.f1099sByType(Income1099Type.G) as Income1099G[]
 
   fullName = (person: Person): string =>
     `${person.firstName} ${person.lastName}`

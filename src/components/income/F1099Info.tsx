@@ -47,6 +47,33 @@ const showIncome = (a: Supported1099): ReactElement => {
     case Income1099Type.DIV: {
       return <Currency value={a.form.dividends} />
     }
+    case Income1099Type.G: {
+      return (
+        <span>
+          Unemployment Compensation:{' '}
+          <Currency value={a.form.unemploymentCompensation} />
+          <br />
+          State or Local Income Tax Refund:{' '}
+          <Currency value={a.form.stateOrLocalIncomeTaxRefund} />
+          <br />
+          {a.form.stateOrLocalIncomeTaxRefundTaxYear && (
+            <>
+              Box 2 tax year: {a.form.stateOrLocalIncomeTaxRefundTaxYear}
+              <br />
+            </>
+          )}
+          Taxable State or Local Income Tax Refund:{' '}
+          <Currency value={a.form.taxableStateOrLocalIncomeTaxRefund ?? 0} />
+          <br />
+          RTAA Payments: <Currency value={a.form.rtaaPayments ?? 0} />
+          <br />
+          Taxable Grant Amount: <Currency value={a.form.taxableGrantAmount} />
+          <br />
+          Federal Income Tax Withheld:{' '}
+          <Currency value={a.form.federalIncomeTaxWithheld} />
+        </span>
+      )
+    }
     case Income1099Type.R: {
       return (
         <span>
@@ -115,6 +142,14 @@ interface F1099UserInput {
   // benefitsPaid: string | number
   // benefitsRepaid: string | number
   netBenefits: string | number
+  // G fields
+  unemploymentCompensation: string | number
+  stateOrLocalIncomeTaxRefund: string | number
+  stateOrLocalIncomeTaxRefundTaxYear: string
+  taxableStateOrLocalIncomeTaxRefund: string | number
+  rtaaPayments: string | number
+  taxableGrantAmount: string | number
+  // federalIncomeTaxWithheld is shared with R fields
 }
 
 const blankUserInput: F1099UserInput = {
@@ -140,7 +175,14 @@ const blankUserInput: F1099UserInput = {
   // SSA fields
   // benefitsPaid: '',
   // benefitsRepaid: '',
-  netBenefits: ''
+  netBenefits: '',
+  // G fields
+  unemploymentCompensation: '',
+  stateOrLocalIncomeTaxRefund: '',
+  stateOrLocalIncomeTaxRefundTaxYear: '',
+  taxableStateOrLocalIncomeTaxRefund: '',
+  rtaaPayments: '',
+  taxableGrantAmount: ''
 }
 
 const toUserInput = (f: Supported1099): F1099UserInput => ({
@@ -174,6 +216,16 @@ const toUserInput = (f: Supported1099): F1099UserInput => ({
       }
       case Income1099Type.DA: {
         return f.form
+      }
+      case Income1099Type.G: {
+        return {
+          ...f.form,
+          stateOrLocalIncomeTaxRefundTaxYear:
+            f.form.stateOrLocalIncomeTaxRefundTaxYear ?? '',
+          taxableStateOrLocalIncomeTaxRefund:
+            f.form.taxableStateOrLocalIncomeTaxRefund ?? '',
+          rtaaPayments: f.form.rtaaPayments ?? ''
+        }
       }
     }
   })()
@@ -260,6 +312,29 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
           shortTermProceeds: Number(input.shortTermProceeds),
           longTermCostBasis: Number(input.longTermCostBasis),
           longTermProceeds: Number(input.longTermProceeds)
+        }
+      }
+    }
+    case Income1099Type.G: {
+      return {
+        payer: input.payer,
+        personRole: input.personRole ?? PersonRole.PRIMARY,
+        type: input.formType,
+        form: {
+          unemploymentCompensation: Number(input.unemploymentCompensation),
+          stateOrLocalIncomeTaxRefund: Number(
+            input.stateOrLocalIncomeTaxRefund
+          ),
+          stateOrLocalIncomeTaxRefundTaxYear:
+            input.stateOrLocalIncomeTaxRefundTaxYear === ''
+              ? undefined
+              : input.stateOrLocalIncomeTaxRefundTaxYear,
+          taxableStateOrLocalIncomeTaxRefund: optionalNumber(
+            input.taxableStateOrLocalIncomeTaxRefund
+          ),
+          rtaaPayments: optionalNumber(input.rtaaPayments),
+          taxableGrantAmount: Number(input.taxableGrantAmount),
+          federalIncomeTaxWithheld: Number(input.federalIncomeTaxWithheld)
         }
       }
     }
@@ -392,6 +467,48 @@ export default function F1099Info(): ReactElement {
     </Grid>
   )
 
+  const gFields = (
+    <Grid container spacing={2}>
+      <LabeledInput
+        label={boxLabel('1', 'Unemployment Compensation')}
+        patternConfig={Patterns.currency}
+        name="unemploymentCompensation"
+      />
+      <LabeledInput
+        label={boxLabel('2', 'State or Local Income Tax Refund')}
+        patternConfig={Patterns.currency}
+        name="stateOrLocalIncomeTaxRefund"
+      />
+      <LabeledInput
+        label={boxLabel('3', 'Tax year of Box 2 refund')}
+        name="stateOrLocalIncomeTaxRefundTaxYear"
+        required={false}
+      />
+      <LabeledInput
+        label="Taxable portion of Box 2 (Schedule 1, line 1)"
+        patternConfig={Patterns.currency}
+        name="taxableStateOrLocalIncomeTaxRefund"
+        required={false}
+      />
+      <LabeledInput
+        label={boxLabel('4', 'Federal Income Tax Withheld')}
+        patternConfig={Patterns.currency}
+        name="federalIncomeTaxWithheld"
+      />
+      <LabeledInput
+        label={boxLabel('5', 'RTAA Payments')}
+        patternConfig={Patterns.currency}
+        name="rtaaPayments"
+        required={false}
+      />
+      <LabeledInput
+        label={boxLabel('6', 'Taxable Grant Amount')}
+        patternConfig={Patterns.currency}
+        name="taxableGrantAmount"
+      />
+    </Grid>
+  )
+
   const rFields = (
     <Grid container spacing={2}>
       <Alert severity="warning">
@@ -464,7 +581,8 @@ export default function F1099Info(): ReactElement {
     [Income1099Type.DIV]: divFields,
     [Income1099Type.R]: rFields,
     [Income1099Type.SSA]: ssaFields,
-    [Income1099Type.DA]: bFields
+    [Income1099Type.DA]: bFields,
+    [Income1099Type.G]: gFields
   }
 
   const titles = {
@@ -473,7 +591,8 @@ export default function F1099Info(): ReactElement {
     [Income1099Type.DIV]: '1099-DIV',
     [Income1099Type.R]: '1099-R',
     [Income1099Type.SSA]: 'SSA-1099',
-    [Income1099Type.DA]: '1099-DA'
+    [Income1099Type.DA]: '1099-DA',
+    [Income1099Type.G]: '1099-G'
   }
 
   const form: ReactElement | undefined = (

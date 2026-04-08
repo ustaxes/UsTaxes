@@ -1,13 +1,18 @@
 import type { OtherIncome } from 'ustaxes/core/data'
-import { FilingStatus, PersonRole } from 'ustaxes/core/data'
+import type { Income1099G } from 'ustaxes/core/data'
+import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import F1040 from '../irsForms/F1040'
 
-const makeReturn = (otherIncome: OtherIncome): F1040 =>
+const makeReturn = (
+  otherIncome: OtherIncome,
+  f1099Gs: Income1099G[] = []
+): F1040 =>
   new F1040(
     {
       ...blankState,
       otherIncome,
+      f1099s: f1099Gs,
       taxPayer: {
         filingStatus: FilingStatus.S,
         primaryPerson: {
@@ -67,5 +72,37 @@ describe('Schedule 1 (2025)', () => {
     expect(pdf.get(field.l19a)).toBeUndefined()
     expect(f1040.schedule1.l26()).toBe(4000)
     expect(f1040.l10()).toBe(4000)
+  })
+
+  it('attributes 1099-G income and withholding to the 2025 forms', () => {
+    const f1040 = makeReturn(
+      {
+        taxableStateLocalRefunds: 50,
+        unemploymentCompensation: 25
+      },
+      [
+        {
+          payer: 'State Department',
+          type: Income1099Type.G,
+          personRole: PersonRole.PRIMARY,
+          form: {
+            unemploymentCompensation: 1200,
+            stateOrLocalIncomeTaxRefund: 2000,
+            stateOrLocalIncomeTaxRefundTaxYear: '2024',
+            taxableStateOrLocalIncomeTaxRefund: 500,
+            rtaaPayments: 150,
+            taxableGrantAmount: 300,
+            federalIncomeTaxWithheld: 100
+          }
+        }
+      ]
+    )
+
+    expect(f1040.schedule1.l1()).toBe(550)
+    expect(f1040.schedule1.l7()).toBe(1225)
+    expect(f1040.schedule1.l8z()).toBe(450)
+    expect(f1040.l8()).toBe(2225)
+    expect(f1040.l25b()).toBe(100)
+    expect(f1040.schedules()).toContain(f1040.schedule1)
   })
 })
