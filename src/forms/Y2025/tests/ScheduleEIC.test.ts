@@ -228,4 +228,20 @@ describe('ScheduleEIC 2025 computation', () => {
     const f1040 = eicReturn(20000, kids)
     expect(f1040.scheduleEIC.qualifyingDependents()).toEqual(kids.slice(0, 3))
   })
+
+  it('skips line 4a for a child under 19 and answers it for a student', () => {
+    // Born 2007 (age 18): skip lines 4a and 4b. Born 2006 (age 19), a
+    // student: line 4a is Yes. Mid-year dates, since new Date('2007-01-01')
+    // is UTC midnight and reads as 2006 in US time zones.
+    const f1040 = eicReturn(20000, [
+      child('2007-06-15'),
+      child('2006-06-15', true)
+    ])
+    expect(f1040.scheduleEIC.ageFields().slice(0, 4)).toEqual([
+      undefined,
+      undefined,
+      true,
+      false
+    ])
+  })
 })
