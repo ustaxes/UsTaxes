@@ -37,8 +37,6 @@ const sampleW2: IncomeW2 = {
 const expectedExcess = (w2s: IncomeW2[]): number =>
   expectedExcessSSTax(w2s, fica)
 
-const hasSSRefund = (f1040: F1040): boolean => f1040.schedule3.l10() > 0
-
 const hasAdditionalMedicareTax = (f1040: F1040): boolean =>
   f1040.f8959.l18() > 0
 
@@ -56,26 +54,15 @@ function hasAttachment<FormType>(
 }
 
 describe('fica', () => {
-  it('should give refund SS tax overpayment only in some conditions', async () => {
-    await testKit.with1040Assert((forms): Promise<void> => {
+  it('should report the excess SS withholding figured separately for each person', async () => {
+    await testKit.with1040Assert((forms) => {
       const f1040 = commonTests.findF1040OrFail(forms)
-      if (expectedExcess(f1040.validW2s()) > 0) {
-        expect(hasSSRefund(f1040)).toEqual(true)
-        expect(hasAttachment(forms, Schedule3)).toEqual(true)
-      } else {
-        expect(hasSSRefund(f1040)).toEqual(false)
-      }
-      return Promise.resolve()
-    })
-  })
-
-  it('should give SS refund figured separately for each person', async () => {
-    await testKit.with1040Assert((forms): Promise<void> => {
-      const f1040 = commonTests.findF1040OrFail(forms)
-      if (hasSSRefund(f1040)) {
-        const s3l10 = f1040.schedule3.l10()
-        expect(displayRound(s3l10)).not.toBeUndefined()
-        expect(s3l10).toBeCloseTo(expectedExcess(f1040.validW2s()), 2)
+      const w2s = f1040.validW2s()
+      const expected = expectedExcess(w2s)
+      // Compare the computed amount, not the whole-dollar PDF display.
+      expect(f1040.schedule3.l10()).toBeCloseTo(expected, 2)
+      if (expected > 0) {
+        expect(hasAttachment(forms, Schedule3)).toBe(true)
       }
       return Promise.resolve()
     })
