@@ -62,6 +62,20 @@ Try
 - `npm run desktop` to try out the desktop application. Setting the environment variable `BROWSER=none` will stop the web browser from also loading for you.
 - `npm run start` will serve the site locally on port 3000, so you can view it at `localhost:3000` in your browser.
 
+#### Verify and publish desktop releases
+
+The [publish workflow](https://github.com/ustaxes/UsTaxes/actions/workflows/tauri-release.yml)
+can be run manually to build and download the macOS, Linux, and Windows
+installers without publishing a release. Pull requests that change the workflow
+also run this build-only check.
+
+For a release, update the versions in `package.json` and `src-tauri/Cargo.toml`
+and refresh both lockfiles. Keep the npm and Rust Tauri packages on matching
+minor versions; Tauri rejects mismatched versions during a desktop build.
+After the desktop builds pass, push a new `app-v<version>` tag on the release
+commit. The workflow checks that the tag and app versions match, then publishes
+only after all three builds succeed.
+
 #### Stack
 
 This app uses Typescript React and Redux. The structure of this app should look familiar to you if you have used redux before, and it may seem opaque and confusing to you if you have not used Redux before. [Here is a great guide you can use to learn to about redux](https://redux.js.org/tutorials/fundamentals/part-1-overview)
