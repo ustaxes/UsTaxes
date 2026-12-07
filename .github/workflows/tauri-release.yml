@@ -1,67 +1,98 @@
-name: "publish"
+name: publish
+
 on:
   push:
     tags:
       - app-v*
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/tauri-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
-  publish-tauri:
+  build-tauri:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, ubuntu-latest, windows-latest]
+        platform: [macos-latest, ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
-    - uses: actions/checkout@v4
-    - name: setup node
-      uses: actions/setup-node@v4
-      with:
-        node-version: 24
-    - name: Get the version
-      id: get_version
-      run: echo "VERSION=__VERSION__" >> "$GITHUB_OUTPUT"
-      shell: bash
-      ## https://github.com/tauri-apps/tauri/blob/76187298c1d52dc764c5192c6a770a65f44b82ab/.github/workflows/smoke-test-prod.yml
-      ## Following that example, we cache directories for both cargo and node. 
-      ## The cache action will check caches before these directories are required, and update the caches if necessary 
-      ## at the end of the job (after cargo install and node install if those are necessary).
-    - name: cache rust bin
-      id: cache_rust_bin
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/bin/
-        key: ${{ runner.OS }}-xbuild-bin-${{ hashFiles('**/Cargo.toml') }}
-    - name: cache rust registry/index
-      id: cache_rust_reg_index
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/registry/index
-        key: ${{ runner.OS }}-xbuild-reg-index-${{ hashFiles('**/Cargo.toml') }}-
-    - name: cache rust registry/cache
-      id: cache_rust_reg_cache
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/registry/cache/
-        key: ${{ runner.OS }}-xbuild-reg-cache-${{ hashFiles('**/Cargo.toml') }}-
-    - name: install Rust stable
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: stable
-        profile: minimal
-    - name: install dependencies (ubuntu only)
-      if: matrix.platform == 'ubuntu-latest'
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y libgtk-3-dev webkit2gtk-4.0 libappindicator3-dev librsvg2-dev patchelf
-    - name: install app dependencies
-      run: npm ci
-    - name: build it
-      run: npm run desktop-release
-    - uses: tauri-apps/tauri-action@dev
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        releaseName: App v${{ steps.get_version.outputs.VERSION }}
-        tagName: app-v${{ steps.get_version.outputs.VERSION }}
-        releaseBody: "See the assets to download this version and install."
-        releaseDraft: false
-        prerelease: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check release tag
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "app-v$version" ]]; then
+            printf 'Release tag %s does not match app-v%s from package.json\n' "$GITHUB_REF_NAME" "$version" >&2
+            exit 1
+          fi
+      - name: Install Rust stable
+        run: rustup toolchain install stable --profile minimal
+      - name: Install Tauri dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf xdg-utils
+      - name: Install app dependencies
+        run: npm ci
+      - name: Build desktop installers
+        id: tauri
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+      - name: Stage installers and check the bundled version
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.tauri.outputs.appVersion }}
+          INSTALLER_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          node <<'NODE'
+          const { copyFileSync, mkdirSync, constants } = require('node:fs');
+          const { basename, join } = require('node:path');
+          const version = require('./package.json').version;
+          if (process.env.APP_VERSION !== version) {
+            throw new Error(`Tauri version ${process.env.APP_VERSION} does not match package.json version ${version}`);
+          }
+          const paths = JSON.parse(process.env.INSTALLER_PATHS || '[]');
+          // The action creates this archive after recording the original .app path.
+          const installers = new Set(paths.map(path => path.endsWith('.app') ? `${path}.tar.gz` : path));
+          if (installers.size === 0) throw new Error('Tauri produced no installers');
+          mkdirSync('release-installers');
+          for (const path of installers) {
+            copyFileSync(path, join('release-installers', basename(path)), constants.COPYFILE_EXCL);
+          }
+          NODE
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: installers-${{ matrix.platform }}
+          path: release-installers/
+          if-no-files-found: error
+
+  publish-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build-tauri
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: installers-*
+          path: installers
+      - name: Publish GitHub release with installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" installers/*/* \
+            --verify-tag \
+            --title "App v${GITHUB_REF_NAME#app-v}" \
+            --notes "See the assets to download this version and install."
