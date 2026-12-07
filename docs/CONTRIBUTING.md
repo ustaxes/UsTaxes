@@ -65,16 +65,18 @@ Try
 #### Verify and publish desktop releases
 
 The [publish workflow](https://github.com/ustaxes/UsTaxes/actions/workflows/tauri-release.yml)
-can be run manually to build and download the macOS, Linux, and Windows
-installers without publishing a release. Pull requests that change the workflow
-also run this build-only check.
+can be run manually to build and download the Linux and Windows installers
+without publishing a release. Pull requests that change the workflow also run
+this build-only check. macOS installers are not published until Developer ID
+signing and notarization are available; macOS users can use the web app or build
+locally.
 
 For a release, update the versions in `package.json` and `src-tauri/Cargo.toml`
 and refresh both lockfiles. Keep the npm and Rust Tauri packages on matching
 minor versions; Tauri rejects mismatched versions during a desktop build.
 After the desktop builds pass, push a new `app-v<version>` tag on the release
 commit. The workflow checks that the tag and app versions match, then publishes
-only after all three builds succeed.
+only after both builds succeed.
 
 #### Stack
 

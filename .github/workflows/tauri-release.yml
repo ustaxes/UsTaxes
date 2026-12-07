@@ -18,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, ubuntu-24.04, windows-latest]
+        # macOS distribution is paused until signing and notarization are configured.
+        platform: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -61,9 +62,7 @@ jobs:
           if (process.env.APP_VERSION !== version) {
             throw new Error(`Tauri version ${process.env.APP_VERSION} does not match package.json version ${version}`);
           }
-          const paths = JSON.parse(process.env.INSTALLER_PATHS || '[]');
-          // The action creates this archive after recording the original .app path.
-          const installers = new Set(paths.map(path => path.endsWith('.app') ? `${path}.tar.gz` : path));
+          const installers = new Set(JSON.parse(process.env.INSTALLER_PATHS || '[]'));
           if (installers.size === 0) throw new Error('Tauri produced no installers');
           mkdirSync('release-installers');
           for (const path of installers) {
