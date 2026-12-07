@@ -235,10 +235,10 @@ export default class F6251 extends F1040Attachment {
     // you reported qualified dividends on Form 1040 or 1040-SR, line 3a;
     // or you had a gain on both lines 15 and 16 of Schedule D (Form 1040) (as refigured for the AMT, if necessary),
     // complete Part III on the back and enter the amount from line 40 here.
+    const { scheduleD } = this.f1040
     return (
-      this.f1040.l7a() !== undefined ||
-      this.f1040.l3a() !== undefined ||
-      (this.f1040.scheduleD.l15() > 0 && this.f1040.scheduleD.l16() > 0)
+      (this.f1040.l3a() ?? 0) > 0 ||
+      (scheduleD.isNeeded() ? scheduleD.l17() : (this.f1040.l7a() ?? 0) > 0)
     )
   }
 
