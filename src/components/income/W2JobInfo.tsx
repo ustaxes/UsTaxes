@@ -52,7 +52,8 @@ interface IncomeW2UserInput {
   ssWithholding: string
   medicareWithholding: string
   personRole?: PersonRole.PRIMARY | PersonRole.SPOUSE
-  state?: State
+  // '' when the box 15 dropdown is cleared
+  state?: State | ''
   stateWages: string
   stateWithholding: string
   box12: W2Box12Info<string>
@@ -85,9 +86,11 @@ const toIncomeW2 = (formData: IncomeW2UserInput): IncomeW2 => ({
   ssWages: parseFormNumberOrThrow(formData.ssWages),
   ssWithholding: parseFormNumberOrThrow(formData.ssWithholding),
   medicareWithholding: parseFormNumberOrThrow(formData.medicareWithholding),
-  state: formData.state,
-  stateWages: parseFormNumberOrThrow(formData.stateWages),
-  stateWithholding: parseFormNumberOrThrow(formData.stateWithholding),
+  // Boxes 15-17 are optional: they are blank on W-2s from states
+  // without an income tax.
+  state: formData.state === '' ? undefined : formData.state,
+  stateWages: parseFormNumber(formData.stateWages),
+  stateWithholding: parseFormNumber(formData.stateWithholding),
   personRole: formData.personRole ?? PersonRole.PRIMARY,
   box12: _.mapValues(formData.box12, (v) => parseFormNumber(v))
 })
@@ -175,6 +178,16 @@ export default function W2JobInfo(): ReactElement {
   })
 
   const { navButtons, onAdvance } = usePager()
+
+  // State withholding only reaches a state return through the W-2's state,
+  // so box 15 is required once box 16 or 17 has an amount.
+  const [stateWages, stateWithholding] = methods.watch([
+    'stateWages',
+    'stateWithholding'
+  ])
+  const stateRequired = [stateWages, stateWithholding].some(
+    (amount) => (parseFormNumber(amount) ?? 0) !== 0
+  )
 
   const information: Information = useSelector(
     (state: TaxesState) => state.information
@@ -286,19 +299,23 @@ export default function W2JobInfo(): ReactElement {
         <Grid item xs={12} lg={12}>
           <Box12Data />
         </Grid>
-        <USStateDropDown name="state" label={boxLabel('15', 'State')} />
+        <USStateDropDown
+          name="state"
+          label={boxLabel('15', 'State')}
+          required={stateRequired}
+        />
         <LabeledInput
           name="stateWages"
           label={boxLabel('16', 'State wages, tips, etc')}
           patternConfig={Patterns.currency}
-          required={true}
+          required={false}
           sizes={{ xs: 12, lg: 6 }}
         />
         <LabeledInput
           name="stateWithholding"
           label={boxLabel('17', 'State income tax')}
           patternConfig={Patterns.currency}
-          required={true}
+          required={false}
           sizes={{ xs: 12, lg: 6 }}
         />
         <GenericLabeledDropdown
