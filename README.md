@@ -11,61 +11,44 @@ UsTaxes is a free, open-source tax filing application that can be used to file t
 
 **Interested in contributing? [Get Started](#user-content-get-started)**
 
-## Supported Income data
+## Tax year coverage
 
-Most income and deduction information from the following forms are supported for tax years 2025, 2024, 2023, 2022, 2021 and 2020.
+UsTaxes prepares printable Form 1040 PDFs for tax years 2020–2025. It does not submit returns electronically. Coverage is partial: an input screen, a calculation, and an attachment in the downloaded PDF are three different things.
 
-- W2
-- 1099-INT
-- 1099-DIV
-- 1099-B
-- 1099-DA
-- 1098-E
-- 1099-R: support for normal distributions from IRA and pension accounts.
-- SSA-1099
+| Tax year  | Federal coverage                                                                                                                                                                         | State returns                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| 2020      | [Common federal coverage](#common-federal-coverage); no Schedule A, Schedule SE, Form 6251, or QBI deduction                                                                             | [Illinois (partial)](src/forms/Y2020/stateForms/IL) |
+| 2021      | Common coverage plus Schedule A, Schedule SE, limited Form 6251, and Forms 8995/8995-A for supported partnership income. Also includes advance Child Tax Credit reporting (Letter 6419). | [Illinois (partial)](src/forms/Y2021/stateForms/IL) |
+| 2022      | Common coverage plus Schedule A, Schedule SE, limited Form 6251, and Forms 8995/8995-A for supported partnership income.                                                                 | [Illinois (partial)](src/forms/Y2022/stateForms/IL) |
+| 2023–2024 | Same core federal forms as 2022, with year-specific calculations.                                                                                                                        | None                                                |
+| 2025      | Same core federal forms as 2022, plus [2025 additions and limitations](#2025-additions-and-limitations).                                                                                 | None                                                |
 
-So far, this project can attach the following schedules to form 1040:
+### Common federal coverage
 
-- Schedule 1 (as to Schedule E and 1098-E data only)
-- Schedule 2
-- Schedule 3 (as to excess FICA tax only)
-- Schedule 8812
-- Schedule 1A - new deductions for tips, being old, car loans, etc. from OBBBA
-- Schedule B
-- Schedule D
-- Schedule E
-- F1040-V
-- F8949 (Uncovered Investment Transactions)
-- F8889 (Health Savings Accounts)
-- F8959 (Additional Medicare Tax)
-- F8960 (Net Investment Income Tax)
+- **Input forms:** W-2; Forms 1099-INT, 1099-DIV, 1099-B, 1099-R (normal IRA and pension distributions), SSA-1099, and 1098-E (student loan interest). Only selected boxes and situations are supported.
+- **PDF attachments, when applicable:** Schedules 1, 2, 3, B, D, E, EIC, and 8812; Forms 8889 (HSAs), 8949 (capital asset transactions), 8959 (Additional Medicare Tax), and 8960 (Net Investment Income Tax). Form 1040-V is included when the return shows a balance due. The numbered schedules are only partially implemented: for example, Schedule 1 includes rental income and student loan interest, and Schedule 3 includes excess Social Security/RRTA withholding.
+- **Credits:** The Child Tax Credit, Credit for Other Dependents, and Earned Income Credit are calculated for supported cases. See [known gaps](https://github.com/ustaxes/UsTaxes/issues/2705) for limitations.
 
-## Supported Credits
+### 2025 additions and limitations
 
-- Credit for children and other dependents
-- Earned income credit
+Form 1099-DA can be entered for aggregate proceeds and cost basis on Schedule D. The separate Form 8949 categories for broker-reported digital assets are not implemented. Schedule 3 includes more credit calculations than in earlier years, but a calculated credit does not necessarily mean the app can collect the inputs or print the form.
 
-## Supported states
+| Form or calculation                                                                                                                                                                               | Input and PDF status                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule 1-A (senior, tips, overtime, and car loan interest deductions)                                                                                                                           | Can print. The senior deduction uses taxpayer information already entered; there are no interview fields for qualified tips, overtime premiums, or car loan interest.                 |
+| Form 8880 (Saver's Credit)                                                                                                                                                                        | Uses W-2 and IRA entries and can print. [Some eligibility and credit-limit rules are missing](https://github.com/ustaxes/UsTaxes/issues/2653).                                        |
+| Form 4952 (investment interest)                                                                                                                                                                   | Uses the investment interest field in Itemized Deductions and can print; there is no input for the prior-year disallowed interest carryforward.                                       |
+| Forms 4547 (Trump Account election), 4797 (business property sales), 5329 (early distributions only), 8839 (employer adoption benefits only), and Schedule R (credit for the elderly or disabled) | The engine can render these from the underlying data, but the interview does not collect the inputs that trigger them.                                                                |
+| Forms 2441 (child and dependent care), 8863 (education credits), 8962 (premium tax credit), 4137 (unreported tips), and 8919 (uncollected Social Security and Medicare tax on wages)              | The engine has calculations that can flow to Form 1040 or its schedules, but the interview does not collect the required inputs and the forms are not included in the downloaded PDF. |
+| Foreign tax credit (Schedule 3)                                                                                                                                                                   | The engine can carry a supplied credit amount to Schedule 3, but there is no interview field for it and UsTaxes does not calculate or attach Form 1116.                               |
 
-### Implemented State returns
+See the [2025 federal coverage tracker](https://github.com/ustaxes/UsTaxes/issues/2705) for other gaps, including Schedule C and rental loss limitations.
 
-The states below have been implemented partially for tax year 2021. See the `/src/stateForms/<state>/<relevant form>` file for details on unimplemented portions.
+### State return limitations
 
-- Illinois
+Illinois is the only state return the app prepares, and only partially for 2020–2022. No state returns are generated for 2023–2025.
 
-### Non-filing states
-
-Users who only have wage income and live in the states below should be able to file taxes using this site, since they do not have state level income tax.
-
-- Alaska
-- Florida
-- Nevada
-- New Hampshire
-- South Dakota
-- Tennessee
-- Texas
-- Washington
-- Wyoming
+For all supported years, the app skips state PDFs for Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington, and Wyoming. That is app behavior, not a determination of whether you need to file a state return. The app does not handle part-year or multistate returns.
 
 ## Note on using this project
 
