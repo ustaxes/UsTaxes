@@ -58,15 +58,14 @@ export default class Schedule1 extends F1040Attachment {
   l8b = (): number | undefined => this.f1040.info.otherIncome?.gamblingWinnings
   l8c = (): number | undefined =>
     this.f1040.info.otherIncome?.cancellationOfDebt
-  l8d = (): number | undefined => this.f1040.info.otherIncome?.prizesAndAwards
-  l8e = (): number | undefined =>
-    this.f1040.info.otherIncome?.wagePaidWhileIncarcerated
+  l8d = (): number | undefined => undefined
+  l8e = (): number | undefined => undefined
   l8f = (): number | undefined =>
     sumFields([this.f1040.f8889.l16(), this.f1040.f8889Spouse?.l16()])
   l8g = (): number | undefined =>
     this.f1040.info.otherIncome?.alaskaPermanentFund
-  l8h = (): number | undefined => undefined
-  l8i = (): number | undefined => undefined
+  l8h = (): number | undefined => this.f1040.info.otherIncome?.juryDutyFees
+  l8i = (): number | undefined => this.f1040.info.otherIncome?.prizesAndAwards
   l8j = (): number | undefined => undefined
   l8k = (): number | undefined => undefined
   l8l = (): number | undefined => undefined
@@ -74,11 +73,12 @@ export default class Schedule1 extends F1040Attachment {
   l8n = (): number | undefined => undefined
   l8o = (): number | undefined => undefined
   l8p = (): number | undefined => undefined
-  l8q = (): number | undefined => this.f1040.info.otherIncome?.juryDutyFees
+  l8q = (): number | undefined => undefined
   l8r = (): number | undefined => undefined
   l8s = (): number | undefined => undefined
   l8t = (): number | undefined => undefined
-  l8u = (): number | undefined => undefined
+  l8u = (): number | undefined =>
+    this.f1040.info.otherIncome?.wagePaidWhileIncarcerated
   l8v = (): number | undefined => undefined
 
   l8z = (): number => {
@@ -176,11 +176,11 @@ export default class Schedule1 extends F1040Attachment {
   }
   l18 = (): number | undefined =>
     this.f1040.info.otherIncome?.earlyWithdrawalPenalty
-  l19a = (): number | undefined => this.f1040.info.otherIncome?.iraDeduction
+  l19a = (): number | undefined => undefined
   l19b = (): string | undefined => undefined
   l19c = (): string | undefined => undefined
   l20Box = (): boolean => false
-  l20 = (): number | undefined => undefined
+  l20 = (): number | undefined => this.f1040.info.otherIncome?.iraDeduction
   l21 = (): number | undefined => this.f1040.studentLoanInterestWorksheet?.l9()
   l23 = (): number | undefined => undefined
   l24a = (): number | undefined => undefined
