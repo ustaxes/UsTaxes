@@ -658,10 +658,16 @@ export default class F1040 extends F1040Base {
 
   l34 = (): number => Math.max(0, this.l33() - this.l24())
 
-  // TODO: assuming user wants amount refunded
-  // rather than applied to estimated tax
-  l35a = (): number => this.l34()
-  l36 = (): number => Math.max(0, this.l34() - this.l35a())
+  // Line 36: the part of the overpayment the taxpayer applies to 2026
+  // estimated tax. It can't be negative or more than the overpayment.
+  l36 = (): number =>
+    Math.min(
+      this.l34(),
+      Math.max(0, this.info.refund?.appliedToEstimatedTax ?? 0)
+    )
+
+  // Line 35a: refund is the overpayment less the amount applied on line 36.
+  l35a = (): number => this.l34() - this.l36()
 
   l37 = (): number => Math.max(0, this.l24() - this.l33())
 
