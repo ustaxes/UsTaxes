@@ -1,6 +1,6 @@
 /* eslint @typescript-eslint/no-empty-function: "off" */
 
-import { FilingStatus, PersonRole } from 'ustaxes/core/data'
+import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import F1040 from '../irsForms/F1040'
 import F6251 from '../irsForms/F6251'
 import { cloneDeep } from 'lodash'
@@ -99,6 +99,8 @@ describe('AMT', () => {
     const f1040 = new F1040(information, [])
     const f6251 = new F6251(f1040)
     expect(f6251.isNeeded()).toEqual(true)
+    expect(f6251.requiresPartIII()).toBe(false)
+    expect(f6251.part3()).toEqual({})
     expect(Math.round(f6251.l1b())).toEqual(
       income -
         federalBrackets.ordinary.status[FilingStatus.S].deductions[0].amount
@@ -121,6 +123,63 @@ describe('AMT', () => {
     expect(f6251.isNeeded()).toEqual(false)
     expect(Math.round(f6251.l11())).toEqual(0)
   })
+
+  it.each([
+    ['qualified dividends', 1000, 0],
+    ['direct capital gain distributions', 0, 1000]
+  ])(
+    'uses Part III for %s',
+    (_description, qualifiedDividends, distributions) => {
+      const information = cloneDeep(baseInformation)
+      information.f1099s.push({
+        payer: 'Broker',
+        type: Income1099Type.DIV,
+        personRole: PersonRole.PRIMARY,
+        form: {
+          dividends: qualifiedDividends,
+          qualifiedDividends,
+          totalCapitalGainsDistributions: distributions
+        }
+      })
+      const f1040 = new F1040(information, [])
+      const f6251 = new F6251(f1040)
+
+      expect(f1040.scheduleD.isNeeded()).toBe(false)
+      expect(f6251.requiresPartIII()).toBe(true)
+      expect(f6251.part3().l40).toBeDefined()
+      expect(f6251.l7()).toBe(f6251.part3().l40)
+      expect(f6251.l7(10000)).toBeGreaterThan(f6251.l7() ?? 0)
+    }
+  )
+
+  it.each([
+    ['both lines are gains', 1000, 1000, true],
+    ['only line 16 is a gain', 1000, 0, false],
+    ['only line 15 is a gain', -2000, 1000, false]
+  ])(
+    'checks Schedule D when %s',
+    (_description, shortTerm, longTerm, expected) => {
+      const information = cloneDeep(baseInformation)
+      information.f1099s.push({
+        payer: 'Broker',
+        type: Income1099Type.B,
+        personRole: PersonRole.PRIMARY,
+        form: {
+          shortTermProceeds: 2000 + shortTerm,
+          shortTermCostBasis: 2000,
+          longTermProceeds: longTerm,
+          longTermCostBasis: 0
+        }
+      })
+      const f1040 = new F1040(information, [])
+      const f6251 = new F6251(f1040)
+
+      expect(f1040.scheduleD.isNeeded()).toBe(true)
+      expect(f1040.scheduleD.l15()).toBe(longTerm)
+      expect(f1040.scheduleD.l16()).toBe(shortTerm + longTerm)
+      expect(f6251.requiresPartIII()).toBe(expected)
+    }
+  )
 
   // 2025 Form 6251 line 2f: the alternative tax net operating loss deduction
   // is shown in parentheses and reduces AMTI on line 4.
