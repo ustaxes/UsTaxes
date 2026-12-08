@@ -1,4 +1,4 @@
-import { Asset, Information, Person, TaxYear } from 'ustaxes/core/data'
+import type { Asset, Information, Person, TaxYear } from 'ustaxes/core/data'
 import { blankState } from './reducer'
 
 /**
@@ -20,7 +20,9 @@ export const blankYearTaxesState: YearsTaxesState = {
   Y2021: blankState,
   Y2022: blankState,
   Y2023: blankState,
-  activeYear: 'Y2020'
+  Y2024: blankState,
+  Y2025: blankState,
+  activeYear: 'Y2025'
 }
 
 export const dateToStringPerson = <P extends Person<Date>>(

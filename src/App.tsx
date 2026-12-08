@@ -1,4 +1,5 @@
-import { ReactElement, useMemo } from 'react'
+import type { ReactElement } from 'react'
+import { useMemo } from 'react'
 import Main from './components/Main'
 import './App.css'
 import { createTheme, ThemeProvider, useMediaQuery } from '@material-ui/core'
@@ -10,11 +11,22 @@ const App = (): ReactElement => {
     () =>
       createTheme({
         palette: {
+          type: prefersDarkMode ? 'dark' : 'light',
+          background: {
+            default: prefersDarkMode ? '#303030' : '#fafafa',
+            paper: prefersDarkMode ? '#303030' : '#ffffff'
+          },
+          text: {
+            primary: prefersDarkMode ? '#ffffff' : '#000000',
+            secondary: prefersDarkMode
+              ? 'rgba(255, 255, 255, 0.75)'
+              : 'rgba(0, 0, 0, 0.7)'
+          },
           secondary: prefersDarkMode
             ? {
                 light: '#4f5b62',
-                main: '#d5d5d5',
-                dark: '#000a12',
+                main: '#cfd8dc',
+                dark: '#455a64',
                 contrastText: '#ffffff'
               }
             : {
@@ -24,10 +36,10 @@ const App = (): ReactElement => {
                 contrastText: '#ffffff'
               },
           primary: {
-            light: '#66ffa6',
-            main: '#00e676',
-            dark: '#00b248',
-            contrastText: '#000000'
+            light: '#2E7D32',
+            main: '#1B5E20',
+            dark: '#0B3D0B',
+            contrastText: '#F5F7F5'
           }
         }
       }),

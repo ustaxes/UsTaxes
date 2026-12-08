@@ -1,10 +1,5 @@
-import {
-  createContext,
-  useContext,
-  PropsWithChildren,
-  Context,
-  ReactElement
-} from 'react'
+import type { PropsWithChildren, Context, ReactElement } from 'react'
+import { createContext, useContext } from 'react'
 
 interface FormContainerProps {
   onSubmit?: () => void
@@ -14,9 +9,8 @@ const getProps = (): FormContainerProps => ({
   onSubmit: () => null
 })
 
-export const formContainerContext: Context<FormContainerProps> = createContext(
-  getProps()
-)
+export const formContainerContext: Context<FormContainerProps> =
+  createContext(getProps())
 
 export const FormContainerProvider = ({
   onSubmit,

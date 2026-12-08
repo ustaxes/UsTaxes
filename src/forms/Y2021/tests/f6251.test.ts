@@ -4,7 +4,7 @@ import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import F1040 from '../irsForms/F1040'
 import F6251 from '../irsForms/F6251'
 import { cloneDeep } from 'lodash'
-import { ValidatedInformation } from 'ustaxes/forms/F1040Base'
+import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
 
 const baseInformation: ValidatedInformation = {
   f1099s: [],
@@ -72,6 +72,8 @@ describe('AMT', () => {
     const f1040 = new F1040(information, [])
     const f6251 = new F6251(f1040)
     expect(f6251.isNeeded()).toEqual(true)
+    expect(f6251.requiresPartIII()).toBe(false)
+    expect(f6251.part3()).toEqual({})
     expect(Math.round(f6251.l1() ?? 0)).toEqual(87450)
     expect(Math.round(f6251.l7() ?? 0)).toEqual(32864)
     expect(Math.round(f6251.l10())).toEqual(15015)

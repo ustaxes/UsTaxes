@@ -1,11 +1,14 @@
 /* eslint-disable indent */
-import { CombinedState, combineReducers, Reducer } from 'redux'
-import { Asset, FilingStatus, Information, TaxYear } from 'ustaxes/core/data'
-import { YearsTaxesState } from '.'
-import { ActionName, Actions } from './actions'
+import type { CombinedState, Reducer } from 'redux'
+import { combineReducers } from 'redux'
+import type { Asset, Information, TaxYear } from 'ustaxes/core/data'
+import { FilingStatus } from 'ustaxes/core/data'
+import type { YearsTaxesState } from '.'
+import type { Actions } from './actions'
+import { ActionName } from './actions'
 import { stringToDateInfo } from './data'
 
-const DEFAULT_TAX_YEAR: TaxYear = 'Y2023'
+const DEFAULT_TAX_YEAR: TaxYear = 'Y2025'
 
 export const blankState: Information = {
   f1099s: [],
@@ -486,6 +489,8 @@ const rootReducer: Reducer<
   Y2021: guardByYear('Y2021'),
   Y2022: guardByYear('Y2022'),
   Y2023: guardByYear('Y2023'),
+  Y2024: guardByYear('Y2024'),
+  Y2025: guardByYear('Y2025'),
   activeYear
 }) as Reducer<CombinedState<YearsTaxesState>, Actions>
 

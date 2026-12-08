@@ -1,10 +1,12 @@
-import { ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { IconButton, makeStyles } from '@material-ui/core'
 import { Star } from '@material-ui/icons'
 import fc from 'fast-check'
-import { useDispatch, YearsTaxesState } from 'ustaxes/redux'
+import type { YearsTaxesState } from 'ustaxes/redux'
+import { useDispatch } from 'ustaxes/redux'
 import { setInfo } from 'ustaxes/redux/actions'
-import { Information, TaxYears } from 'ustaxes/core/data'
+import type { Information } from 'ustaxes/core/data'
+import { TaxYears } from 'ustaxes/core/data'
 import * as arbitraries from 'ustaxes/core/tests/arbitraries'
 import * as prand from 'pure-rand'
 import { useSelector } from 'react-redux'
@@ -29,7 +31,16 @@ export const StateLoader = (): ReactElement => {
 
   const gen = new fc.Random(prand.mersenne(new Date().getMilliseconds()))
 
-  const information = arbitraries.forYear(TaxYears[year]).information()
+  const calendarYear = (() => {
+    if (Object.prototype.hasOwnProperty.call(TaxYears, year)) {
+      const v = TaxYears[year]
+      if (typeof v === 'number' && Number.isFinite(v)) return v
+    }
+    if (typeof year === 'number' && Number.isFinite(year)) return year
+    return TaxYears.Y2020
+  })()
+
+  const information = arbitraries.forYear(calendarYear).information()
 
   const generator = (): Information =>
     information.noShrink().generate(gen).value

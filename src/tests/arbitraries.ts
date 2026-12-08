@@ -1,9 +1,10 @@
 import * as fc from 'fast-check'
 import * as util from 'ustaxes/core/util'
 import * as arbitraries from 'ustaxes/core/tests/arbitraries'
-import { YearsTaxesState } from 'ustaxes/redux'
+import type { YearsTaxesState } from 'ustaxes/redux'
 import prand from 'pure-rand'
-import { Asset, AssetType, TaxYear, TaxYears } from 'ustaxes/core/data'
+import type { Asset, AssetType, TaxYear } from 'ustaxes/core/data'
+import { TaxYears } from 'ustaxes/core/data'
 
 export const taxYear: fc.Arbitrary<TaxYear> = fc.constantFrom(
   ...util.enumKeys(TaxYears)
@@ -26,7 +27,8 @@ export const positionDate: fc.Arbitrary<Asset<Date>> = fc
     orUndefined(taxYearDate),
     fc.oneof(
       fc.constant<AssetType>('Security'),
-      fc.constant<AssetType>('Real Estate')
+      fc.constant<AssetType>('Real Estate'),
+      fc.constant<AssetType>('Digital Asset')
     )
   )
   .chain(([openDate, closeDate, positionType]) =>
@@ -85,15 +87,19 @@ export const taxesState: fc.Arbitrary<YearsTaxesState> = taxYear.chain(
         information,
         information,
         information,
+        information,
+        information,
         information
       )
-      .map(([assets, Y2019, Y2020, Y2021, Y2022, Y2023]) => ({
+      .map(([assets, Y2019, Y2020, Y2021, Y2022, Y2023, Y2024, Y2025]) => ({
         assets,
         Y2019,
         Y2020,
         Y2021,
         Y2022,
         Y2023,
+        Y2024,
+        Y2025,
         activeYear
       }))
   }

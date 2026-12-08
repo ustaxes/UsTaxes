@@ -1,5 +1,5 @@
-import F1040 from '../F1040'
-import { Dependent } from 'ustaxes/core/data'
+import type F1040 from '../F1040'
+import type { Dependent } from 'ustaxes/core/data'
 import * as federal from '../../data/federal'
 
 /**
@@ -9,7 +9,7 @@ import * as federal from '../../data/federal'
  */
 export default class QualifyingDependents {
   f1040: F1040
-  year = 2023
+  year = federal.CURRENT_YEAR
 
   constructor(f1040: F1040) {
     this.f1040 = f1040

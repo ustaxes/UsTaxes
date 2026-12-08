@@ -1,199 +1,114 @@
-name: "publish"
+name: publish
+
 on:
   push:
     tags:
       - app-v*
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/tauri-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
-  publish-tauri:
+  build-tauri:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, ubuntu-latest, windows-latest]
+        # macOS distribution is paused until signing and notarization are configured.
+        platform: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
-    - uses: actions/checkout@v2
-    - name: setup node
-      uses: actions/setup-node@v2
-      with:
-        node-version: 20
-    - name: Get the version
-      id: get_version
-      run: echo ::set-output name=VERSION::__VERSION__
-      shell: bash
-      ## https://github.com/tauri-apps/tauri/blob/76187298c1d52dc764c5192c6a770a65f44b82ab/.github/workflows/smoke-test-prod.yml
-      ## Following that example, we cache directories for both cargo and node. 
-      ## The cache action will check caches before these directories are required, and update the caches if necessary 
-      ## at the end of the job (after cargo install and node install if those are necessary).
-    - name: cache rust bin
-      id: cache_rust_bin
-      uses: actions/cache@v1
-      with:
-        path: ~/.cargo/bin/
-        key: ${{ runner.OS }}-xbuild-bin-${{ hashFiles('**/Cargo.toml') }}
-    - name: cache rust registry/index
-      id: cache_rust_reg_index
-      uses: actions/cache@v1
-      with:
-        path: ~/.cargo/registry/index
-        key: ${{ runner.OS }}-xbuild-reg-index-${{ hashFiles('**/Cargo.toml') }}-
-    - name: cache rust registry/cache
-      id: cache_rust_reg_cache
-      uses: actions/cache@v1
-      with:
-        path: ~/.cargo/registry/cache/
-        key: ${{ runner.OS }}-xbuild-reg-cache-${{ hashFiles('**/Cargo.toml') }}-
-    - name: install Rust stable
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: stable
-        profile: minimal
-    - name: install dependencies (ubuntu only)
-      if: matrix.platform == 'ubuntu-latest'
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y libgtk-3-dev webkit2gtk-4.0 libappindicator3-dev librsvg2-dev patchelf
-    - name: install app dependencies
-      run: npm ci
-    - name: build it
-      run: npm run desktop-release
-    - name: Generate checksums (macOS/Linux)
-      if: runner.os != 'Windows'
-      shell: bash
-      run: |
-        # Find all bundle artifacts (dmg, msi, deb, AppImage, etc.)
-        BUNDLE_DIR="src-tauri/target/release/bundle"
-        if [[ "${{ runner.os }}" == "macOS" ]]; then
-          CHECKSUM_FILE="checksums-macos.txt"
-        else
-          CHECKSUM_FILE="checksums-linux.txt"
-        fi
-        
-        # Remove existing checksum file if present
-        rm -f "$CHECKSUM_FILE"
-        
-        # Generate SHA256 checksums for all bundle artifacts
-        if [[ "${{ runner.os }}" == "macOS" ]]; then
-          # macOS - find .dmg files
-          find "$BUNDLE_DIR" -type f \( -name "*.dmg" -o -name "*.app.tar.gz" -o -name "*.app" \) -exec sh -c 'sha256sum "{}" | sed "s|.*/||" >> "$CHECKSUM_FILE"' \;
-        else
-          # Linux - find .deb, .AppImage, .rpm files
-          find "$BUNDLE_DIR" -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*.rpm" \) -exec sh -c 'sha256sum "{}" | sed "s|.*/||" >> "$CHECKSUM_FILE"' \;
-        fi
-        
-        # Display checksums for verification
-        echo "Generated checksums:"
-        cat "$CHECKSUM_FILE" || echo "No checksums generated (no bundle artifacts found)"
-    - name: Generate checksums (Windows)
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        # Find all bundle artifacts
-        $BUNDLE_DIR = "src-tauri/target/release/bundle"
-        $CHECKSUM_FILE = "checksums-windows.txt"
-        
-        # Remove existing checksum file if present
-        if (Test-Path $CHECKSUM_FILE) { Remove-Item $CHECKSUM_FILE }
-        
-        # Generate SHA256 checksums for .msi and .exe files
-        Get-ChildItem -Path $BUNDLE_DIR -Recurse -Include *.msi,*.exe | ForEach-Object {
-          $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
-          $name = $_.Name
-          "$hash  $name" | Out-File -Append -FilePath $CHECKSUM_FILE -Encoding utf8
-        }
-        
-        # Display checksums for verification
-        Write-Host "Generated checksums:"
-        if (Test-Path $CHECKSUM_FILE) {
-          Get-Content $CHECKSUM_FILE
-        } else {
-          Write-Host "No checksums generated (no bundle artifacts found)"
-        }
-    - uses: tauri-apps/tauri-action@dev
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        releaseName: App v${{ steps.get_version.outputs.VERSION }}
-        tagName: app-v${{ steps.get_version.outputs.VERSION }}
-        releaseBody: "See the assets to download this version and install."
-        releaseDraft: false
-        prerelease: false
-    - name: Upload checksums to release
-      if: runner.os != 'Windows'
-      shell: bash
-      run: |
-        if [[ "${{ runner.os }}" == "macOS" ]]; then
-          CHECKSUM_FILE="checksums-macos.txt"
-        else
-          CHECKSUM_FILE="checksums-linux.txt"
-        fi
-        
-        if [ -f "$CHECKSUM_FILE" ]; then
-          TAG_NAME="app-v${{ steps.get_version.outputs.VERSION }}"
-          REPO="${{ github.repository }}"
-          
-          # Wait a bit for tauri-action to create the release
-          sleep 5
-          
-          # Get the release ID for the tag
-          RELEASE_ID=$(curl -s -H "Authorization: token $GITHUB_TOKEN" \
-            "https://api.github.com/repos/$REPO/releases/tags/$TAG_NAME" | \
-            grep -m 1 '"id"' | sed -E 's/.*"id": ([0-9]+),.*/\1/')
-          
-          if [ -n "$RELEASE_ID" ] && [ "$RELEASE_ID" != "null" ]; then
-            # Upload checksums file to the release
-            curl -X POST \
-              -H "Authorization: token $GITHUB_TOKEN" \
-              -H "Content-Type: application/octet-stream" \
-              --data-binary @"$CHECKSUM_FILE" \
-              "https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets?name=$CHECKSUM_FILE" \
-              || echo "Warning: Failed to upload checksums file"
-          else
-            echo "Warning: Release not found for tag $TAG_NAME, skipping checksum upload"
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check release tag
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "app-v$version" ]]; then
+            printf 'Release tag %s does not match app-v%s from package.json\n' "$GITHUB_REF_NAME" "$version" >&2
+            exit 1
           fi
-        fi
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    - name: Upload checksums to release (Windows)
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        $CHECKSUM_FILE = "checksums-windows.txt"
-        
-        if (Test-Path $CHECKSUM_FILE) {
-          $TAG_NAME = "app-v${{ steps.get_version.outputs.VERSION }}"
-          $REPO = "${{ github.repository }}"
-          
-          # Wait a bit for tauri-action to create the release
-          Start-Sleep -Seconds 5
-          
-          # Get the release ID for the tag
-          $headers = @{
-            Authorization = "token $env:GITHUB_TOKEN"
+      - name: Install Rust stable
+        run: rustup toolchain install stable --profile minimal
+      - name: Install Tauri dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf xdg-utils
+      - name: Install app dependencies
+        run: npm ci
+      - name: Build desktop installers
+        id: tauri
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+      - name: Stage installers and check the bundled version
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.tauri.outputs.appVersion }}
+          INSTALLER_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          node <<'NODE'
+          const { copyFileSync, mkdirSync, constants } = require('node:fs');
+          const { basename, join } = require('node:path');
+          const version = require('./package.json').version;
+          if (process.env.APP_VERSION !== version) {
+            throw new Error(`Tauri version ${process.env.APP_VERSION} does not match package.json version ${version}`);
           }
-          
-          try {
-            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$REPO/releases/tags/$TAG_NAME" -Headers $headers
-            
-            if ($release.id) {
-              # Upload checksums file to the release
-              $fileBytes = [System.IO.File]::ReadAllBytes("$PWD/$CHECKSUM_FILE")
-              $uploadHeaders = @{
-                Authorization = "token $env:GITHUB_TOKEN"
-                "Content-Type" = "application/octet-stream"
-              }
-              
-              Invoke-RestMethod -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=$CHECKSUM_FILE" `
-                -Method Post `
-                -Headers $uploadHeaders `
-                -Body $fileBytes `
-                -ErrorAction Stop
-              Write-Host "Checksums file uploaded successfully"
-            } else {
-              Write-Host "Warning: Release not found for tag $TAG_NAME, skipping checksum upload"
-            }
-          } catch {
-            Write-Host "Warning: Failed to upload checksums file: $_"
+          const installers = new Set(JSON.parse(process.env.INSTALLER_PATHS || '[]'));
+          if (installers.size === 0) throw new Error('Tauri produced no installers');
+          mkdirSync('release-installers');
+          for (const path of installers) {
+            copyFileSync(path, join('release-installers', basename(path)), constants.COPYFILE_EXCL);
           }
-        }
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE
+      - name: Generate installer checksums
+        shell: bash
+        run: |
+          node <<'NODE'
+          const { createHash } = require('node:crypto');
+          const { readdirSync, readFileSync, writeFileSync } = require('node:fs');
+          const { join } = require('node:path');
+          const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux';
+          const dir = 'release-installers';
+          const files = readdirSync(dir).filter((name) => name !== `checksums-${platform}.txt`).sort();
+          if (files.length === 0) throw new Error('No installers found to checksum');
+          const lines = files.map((name) => {
+            const hash = createHash('sha256').update(readFileSync(join(dir, name))).digest('hex');
+            return `${hash}  ${name}`;
+          });
+          writeFileSync(join(dir, `checksums-${platform}.txt`), `${lines.join('\n')}\n`);
+          NODE
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: installers-${{ matrix.platform }}
+          path: release-installers/
+          if-no-files-found: error
+
+  publish-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build-tauri
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: installers-*
+          path: installers
+      - name: Publish GitHub release with installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" installers/*/* \
+            --verify-tag \
+            --title "App v${GITHUB_REF_NAME#app-v}" \
+            --notes "See the assets to download this version and install."

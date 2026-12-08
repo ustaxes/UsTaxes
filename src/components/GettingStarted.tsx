@@ -1,4 +1,4 @@
-import { ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { Helmet } from 'react-helmet'
 import { Link, useMediaQuery } from '@material-ui/core'
 import { StartButtons, SingleButtons } from './pager'
@@ -12,7 +12,8 @@ const urls = {
   discord: 'https://discord.gg/dAaz472mPz',
   aidan: 'https://github.com/thegrims',
   zak: 'https://github.com/zakpatterson',
-  startPage: '/info'
+  startPage: '/info',
+  coverageTracker: 'https://github.com/ustaxes/UsTaxes/issues/2705'
 }
 
 const doubleButtons: ReactElement = (
@@ -37,55 +38,78 @@ export default function GettingStarted(): ReactElement {
       </Helmet>
       <h1>UsTaxes.org</h1>
       <p>
-        UsTaxes is an open source tax filing application that can be used to
-        file the Form 1040 United States individual income tax return and some
-        state individual income tax returns. UsTaxes is provided free of charge
-        and requires no sharing of personal data.
+        UsTaxes is a free, open source app that prepares printable federal Form
+        1040 returns for tax years 2020–2025. It does not file returns
+        electronically and requires no sharing of personal data.
       </p>
       <p>
-        Interested in using UsTaxes? The income forms, return attachments,
-        credits, and states of residency are provided below.
+        The lists below show which forms you can enter, what the app can include
+        in your PDF, and which state returns it can prepare.
       </p>
       <h2>Supported Income Forms</h2>
-      The following federal income forms are (mostly) supported:
+      UsTaxes accepts selected boxes from these federal forms for 2020–2025,
+      unless noted:
       <ul>
-        <li>W2</li>
+        <li>W-2</li>
         <li>1099-INT</li>
         <li>1099-DIV</li>
         <li>1099-B</li>
+        <li>1099-DA (2025 only; totals on Schedule D, not Form 8949)</li>
         <li>1098-E</li>
-        <li>
-          1099-R: support for normal distributions from IRA and pension
-          accounts.
-        </li>
+        <li>1099-R (normal IRA and pension distributions)</li>
         <li>SSA-1099</li>
+        <li>Letter 6419 (advance Child Tax Credit, 2021 only)</li>
       </ul>
-      UsTaxes can attach the following to your 1040:
+      UsTaxes can attach the following to your Form 1040 when applicable:
       <ul>
-        <li>Schedule 1 (as related to Schedule E and Schedule SE only)</li>
+        <li>Schedule 1 (including rental income and student loan interest)</li>
         <li>Schedule 2</li>
-        <li>Schedule 3 (as related to excess FICA only)</li>
+        <li>Schedule 3 (including excess Social Security/RRTA withholding)</li>
         <li>Schedule 8812</li>
-        <li>Schedule A</li>
+        <li>Schedule A (2021–2025)</li>
         <li>Schedule B</li>
         <li>Schedule D</li>
         <li>Schedule E</li>
-        <li>Schedule SE</li>
-        <li>F1040-V</li>
-        <li>F6251 (AMT; only supports exercise of incentive stock options)</li>
-        <li>F8889 (Health Savings Accounts)</li>
-        <li>F8949 (Uncovered Investment Transactions)</li>
-        <li>F8959 (Additional Medicare Tax)</li>
-        <li>F8960 (Net Investment Income Tax)</li>
-        <li>F8995/F8995-A (Qualified Business Income Deduction)</li>
+        <li>Schedule EIC</li>
+        <li>Schedule SE (2021–2025)</li>
+        <li>Form 1040-V (payment voucher when there is a balance due)</li>
+        <li>Form 6251 (limited AMT support, 2021–2025)</li>
+        <li>Form 8889 (Health Savings Accounts)</li>
+        <li>Form 8949 (capital asset transactions)</li>
+        <li>Form 8959 (Additional Medicare Tax)</li>
+        <li>Form 8960 (Net Investment Income Tax)</li>
+        <li>Forms 8995/8995-A (supported partnership income, 2021–2025)</li>
+        <li>
+          Schedule 1-A (2025 only; no interview fields for tips, overtime, or
+          car loan interest)
+        </li>
+        <li>
+          Form 4952 (investment interest, 2025 only; no input for prior-year
+          carryforward)
+        </li>
+        <li>Form 8880 (Saver’s Credit, 2025 only; partial support)</li>
+        <li>
+          Forms 4547, 4797, 5329, 8839, and Schedule R (2025 only; partial
+          support with no interview fields)
+        </li>
       </ul>
-      These federal income tax credits are supported:
+      These federal credits are supported for some tax situations:
       <ul>
-        <li>Credit for Children and Other Dependents</li>
-        <li>Earned Income Tax Credit</li>
+        <li>Child Tax Credit and Credit for Other Dependents</li>
+        <li>Earned Income Credit</li>
+        <li>Saver’s Credit (2025 only, using W-2 and IRA entries)</li>
       </ul>
+      <p>
+        For 2025, the app can calculate amounts from Forms 2441 (dependent
+        care), 8863 (education), 8962 (premium tax credit), 4137 (unreported
+        tips), and 8919 (uncollected payroll taxes), but it has no interview
+        fields for them and does not include those forms in the PDF. There is no
+        foreign tax credit interview field or Form 1116 attachment. See the{' '}
+        <Link href={urls.coverageTracker}>2025 federal coverage tracker</Link>{' '}
+        for other limitations.
+      </p>
       <h2>State Income Tax</h2>
-      Note the following states have no income tax filing:
+      UsTaxes skips state PDFs for the following states in all supported years:
       <ul>
         <li>Alaska</li>
         <li>Tennessee</li>
@@ -98,9 +122,10 @@ export default function GettingStarted(): ReactElement {
         <li>Nevada</li>
       </ul>
       <p>
-        <strong>9</strong>/50 states are supported. If your types of income and
-        state residency are supported, you should be able to use UsTaxes to
-        paper file your return!
+        Illinois is the only state return UsTaxes prepares, with partial support
+        for 2020–2022. UsTaxes does not prepare state returns for 2023–2025 or
+        handle part-year or multistate returns. Skipping a state PDF does not
+        determine whether you need to file a state return.
       </p>
       <h2>Get Started</h2>
       {isWeb() ? doubleButtons : singleButtons}

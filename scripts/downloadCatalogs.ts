@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
-import axios, { AxiosResponse } from 'axios'
+import type { AxiosResponse } from 'axios'
+import axios from 'axios'
 import type { Readable } from 'stream'
 
 interface Catalogs {
@@ -11,7 +12,7 @@ interface Catalogs {
   }
 }
 
-const taxYear = 'Y2024'
+const taxYear = 'Y2025'
 const catalogsPath: string = path.join(__dirname, '../public', 'catalogs.json')
 const outputDir: string = path.join(
   __dirname,

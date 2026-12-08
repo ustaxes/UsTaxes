@@ -1,30 +1,34 @@
-import { Information, Asset } from 'ustaxes/core/data'
-import { Either, isLeft, isRight, left, run, runAsync } from 'ustaxes/core/util'
-import { TaxYear } from 'ustaxes/core/data'
+import type { Information, Asset } from 'ustaxes/core/data'
+import type { Either } from 'ustaxes/core/util'
+import { isLeft, isRight, left, run, runAsync } from 'ustaxes/core/util'
+import type { TaxYear } from 'ustaxes/core/data'
 import { create1040 as create1040For2020 } from 'ustaxes/forms/Y2020/irsForms/Main'
 import { create1040 as create1040For2021 } from 'ustaxes/forms/Y2021/irsForms/Main'
 import { create1040 as create1040For2022 } from 'ustaxes/forms/Y2022/irsForms/Main'
 import { create1040 as create1040For2023 } from 'ustaxes/forms/Y2023/irsForms/Main'
+import { create1040 as create1040For2024 } from 'ustaxes/forms/Y2024/irsForms/Main'
+import { create1040 as create1040For2025 } from 'ustaxes/forms/Y2025/irsForms/Main'
 
-import F1040For2020 from 'ustaxes/forms/Y2020/irsForms/F1040'
-import F1040For2021 from 'ustaxes/forms/Y2021/irsForms/F1040'
-import F1040For2022 from 'ustaxes/forms/Y2022/irsForms/F1040'
-import F1040For2023 from 'ustaxes/forms/Y2023/irsForms/F1040'
+import type F1040For2020 from 'ustaxes/forms/Y2020/irsForms/F1040'
+import type F1040For2021 from 'ustaxes/forms/Y2021/irsForms/F1040'
+import type F1040For2022 from 'ustaxes/forms/Y2022/irsForms/F1040'
+import type F1040For2023 from 'ustaxes/forms/Y2023/irsForms/F1040'
+import type F1040For2024 from 'ustaxes/forms/Y2024/irsForms/F1040'
+import type F1040For2025 from 'ustaxes/forms/Y2025/irsForms/F1040'
 
-import Form from 'ustaxes/core/irsForms/Form'
-import StateForm from 'ustaxes/core/stateForms/Form'
+import type Form from 'ustaxes/core/irsForms/Form'
+import type StateForm from 'ustaxes/core/stateForms/Form'
 
 import { createStateReturn as createStateReturn2020 } from 'ustaxes/forms/Y2020/stateForms'
 import { createStateReturn as createStateReturn2021 } from 'ustaxes/forms/Y2021/stateForms'
 import { createStateReturn as createStateReturn2022 } from 'ustaxes/forms/Y2022/stateForms'
 import { createStateReturn as createStateReturn2023 } from 'ustaxes/forms/Y2023/stateForms'
-import { PDFDocument } from 'pdf-lib'
-import { fillPDF } from 'ustaxes/core/pdfFiller/fillPdf'
-import {
-  combinePdfs,
-  downloadPDF,
-  PDFDownloader
-} from 'ustaxes/core/pdfFiller/pdfHandler'
+import { createStateReturn as createStateReturn2024 } from 'ustaxes/forms/Y2024/stateForms'
+import { createStateReturn as createStateReturn2025 } from 'ustaxes/forms/Y2025/stateForms'
+import type { PDFDocument } from 'pdf-lib'
+import { fillPdfFromFill } from 'ustaxes/core/pdfFiller/fillPdf'
+import type { PDFDownloader } from 'ustaxes/core/pdfFiller/pdfHandler'
+import { combinePdfs, downloadPDF } from 'ustaxes/core/pdfFiller/pdfHandler'
 import { F1040Error } from './errors'
 import { StateFormError } from './StateForms'
 import { validate } from './F1040Base'
@@ -73,13 +77,19 @@ export class YearCreateForm {
   f1040Pdfs = async (): Promise<Either<string[], PDFDocument[]>> => {
     const r1 = await run(this.f1040()).mapAsync((forms) =>
       Promise.all(
-        forms.map(async (form) =>
-          fillPDF(
-            await this.config.getPDF(form),
-            form.renderedFields(),
-            form.tag
+        forms.map(async (form) => {
+          const pdf = await this.config.getPDF(form)
+          const { warnings } = fillPdfFromFill(
+            pdf,
+            form.tag,
+            form,
+            form.renderedFields()
           )
-        )
+          if (warnings.length > 0) {
+            console.warn(`Form ${form.tag} warnings:`, warnings)
+          }
+          return pdf
+        })
       )
     )
     return r1.value()
@@ -116,13 +126,19 @@ export class YearCreateForm {
     const r1 = run(this.makeStateReturn())
     const r2 = await r1.mapAsync((forms) =>
       Promise.all(
-        forms.map(async (form) =>
-          fillPDF(
-            await this.config.getStatePDF(form),
-            form.renderedFields(),
-            form.formName
+        forms.map(async (form) => {
+          const pdf = await this.config.getStatePDF(form)
+          const { warnings } = fillPdfFromFill(
+            pdf,
+            form.formName,
+            form,
+            form.renderedFields()
           )
-        )
+          if (warnings.length > 0) {
+            console.warn(`State form ${form.formName} warnings:`, warnings)
+          }
+          return pdf
+        })
       )
     )
     return r2.value()
@@ -202,6 +218,16 @@ export class CreateForms {
         ...baseConfig,
         createF1040: takeSecond(create1040For2023),
         createStateReturn: (f: Form) => createStateReturn2023(f as F1040For2023)
+      },
+      Y2024: {
+        ...baseConfig,
+        createF1040: takeSecond(create1040For2024),
+        createStateReturn: (f: Form) => createStateReturn2024(f as F1040For2024)
+      },
+      Y2025: {
+        ...baseConfig,
+        createF1040: takeSecond(create1040For2025),
+        createStateReturn: (f: Form) => createStateReturn2025(f as F1040For2025)
       }
     }
 

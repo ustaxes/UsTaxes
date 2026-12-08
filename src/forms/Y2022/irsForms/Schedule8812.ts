@@ -1,8 +1,9 @@
 import F1040Attachment from './F1040Attachment'
-import { CreditType, Dependent, FilingStatus } from 'ustaxes/core/data'
+import type { Dependent } from 'ustaxes/core/data'
+import { CreditType, FilingStatus } from 'ustaxes/core/data'
 import { sumFields } from 'ustaxes/core/irsForms/util'
-import { FormTag } from 'ustaxes/core/irsForms/Form'
-import { Field } from 'ustaxes/core/pdfFiller'
+import type { FormTag } from 'ustaxes/core/irsForms/Form'
+import type { Field } from 'ustaxes/core/pdfFiller'
 import { nextMultipleOf1000 } from 'ustaxes/core/util'
 
 type Part2a = { allowed: boolean } & Partial<{
@@ -262,7 +263,7 @@ export default class Schedule8812 extends F1040Attachment {
   }
 
   l27 = (): number | undefined =>
-    this.l12no() ? 0 : this.part2a().toLine27 ?? this.part2b().toLine27
+    this.l12no() ? 0 : (this.part2a().toLine27 ?? this.part2b().toLine27)
 
   fields = (): Field[] => {
     const part2a = this.part2a()

@@ -1,11 +1,14 @@
-import { ReactElement, useState } from 'react'
+import type { ReactElement } from 'react'
+import { useState } from 'react'
 import { Helmet } from 'react-helmet'
 import { useForm, FormProvider } from 'react-hook-form'
-import { useDispatch, YearsTaxesState } from 'ustaxes/redux'
+import type { YearsTaxesState } from 'ustaxes/redux'
+import { useDispatch } from 'ustaxes/redux'
 import { useSelector } from 'react-redux'
 import { addAsset } from 'ustaxes/redux/actions'
 import { usePager } from 'ustaxes/components/pager'
-import { Asset, AssetType, State, TaxYears } from 'ustaxes/core/data'
+import type { Asset, AssetType, State } from 'ustaxes/core/data'
+import { TaxYears } from 'ustaxes/core/data'
 import {
   GenericLabeledDropdown,
   USStateDropDown,
@@ -20,12 +23,14 @@ import FilteredAssetsTable from './assets/FilteredAssetsTable'
 import { DatePicker } from '../input/DatePicker'
 import { intentionallyFloat } from 'ustaxes/core/util'
 
-const showAssetType = (p: AssetType) => {
+const showAssetType = (p: AssetType): string => {
   switch (p) {
     case 'Security':
       return 'Security (Stock, bond, option, mutual fund, etc.)'
     case 'Real Estate':
       return 'Real Estate'
+    case 'Digital Asset':
+      return 'Digital Asset (Cryptocurrency, NFT, etc.)'
   }
 }
 
@@ -113,7 +118,7 @@ export const OtherInvestments = (): ReactElement => {
         <GenericLabeledDropdown<AssetType, AssetUserInput>
           label="Asset Type"
           name="positionType"
-          dropDownData={['Security', 'Real Estate']}
+          dropDownData={['Security', 'Real Estate', 'Digital Asset']}
           keyMapping={(x) => x}
           textMapping={showAssetType}
           valueMapping={(x) => x}
