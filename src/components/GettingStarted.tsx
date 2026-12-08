@@ -42,96 +42,93 @@ export default function GettingStarted(): ReactElement {
         1040 returns for tax years 2020–2025. It does not file returns
         electronically and requires no sharing of personal data.
       </p>
+      <p>
+        The lists below show which forms you can enter, what the app can include
+        in your PDF, and which state returns it can prepare.
+      </p>
+      <h2>Supported Income Forms</h2>
+      UsTaxes accepts selected boxes from these federal forms for 2020–2025,
+      unless noted:
+      <ul>
+        <li>W-2</li>
+        <li>1099-INT</li>
+        <li>1099-DIV</li>
+        <li>1099-B</li>
+        <li>1099-DA (2025 only; totals on Schedule D, not Form 8949)</li>
+        <li>1098-E</li>
+        <li>1099-R (normal IRA and pension distributions)</li>
+        <li>SSA-1099</li>
+        <li>Letter 6419 (advance Child Tax Credit, 2021 only)</li>
+      </ul>
+      UsTaxes can attach the following to your Form 1040 when applicable:
+      <ul>
+        <li>Schedule 1 (including rental income and student loan interest)</li>
+        <li>Schedule 2</li>
+        <li>Schedule 3 (including excess Social Security/RRTA withholding)</li>
+        <li>Schedule 8812</li>
+        <li>Schedule A (2021–2025)</li>
+        <li>Schedule B</li>
+        <li>Schedule D</li>
+        <li>Schedule E</li>
+        <li>Schedule EIC</li>
+        <li>Schedule SE (2021–2025)</li>
+        <li>Form 1040-V (payment voucher when there is a balance due)</li>
+        <li>Form 6251 (limited AMT support, 2021–2025)</li>
+        <li>Form 8889 (Health Savings Accounts)</li>
+        <li>Form 8949 (capital asset transactions)</li>
+        <li>Form 8959 (Additional Medicare Tax)</li>
+        <li>Form 8960 (Net Investment Income Tax)</li>
+        <li>Forms 8995/8995-A (supported partnership income, 2021–2025)</li>
+        <li>
+          Schedule 1-A (2025 only; no interview fields for tips, overtime, or
+          car loan interest)
+        </li>
+        <li>
+          Form 4952 (investment interest, 2025 only; no input for prior-year
+          carryforward)
+        </li>
+        <li>Form 8880 (Saver’s Credit, 2025 only; partial support)</li>
+        <li>
+          Forms 4547, 4797, 5329, 8839, and Schedule R (2025 only; partial
+          support with no interview fields)
+        </li>
+      </ul>
+      These federal credits are supported for some tax situations:
+      <ul>
+        <li>Child Tax Credit and Credit for Other Dependents</li>
+        <li>Earned Income Credit</li>
+        <li>Saver’s Credit (2025 only, using W-2 and IRA entries)</li>
+      </ul>
+      <p>
+        For 2025, the app can calculate amounts from Forms 2441 (dependent
+        care), 8863 (education), 8962 (premium tax credit), 4137 (unreported
+        tips), and 8919 (uncollected payroll taxes), but it has no interview
+        fields for them and does not include those forms in the PDF. There is no
+        foreign tax credit interview field or Form 1116 attachment. See the{' '}
+        <Link href={urls.coverageTracker}>2025 federal coverage tracker</Link>{' '}
+        for other limitations.
+      </p>
+      <h2>State Income Tax</h2>
+      UsTaxes skips state PDFs for the following states in all supported years:
+      <ul>
+        <li>Alaska</li>
+        <li>Tennessee</li>
+        <li>Wyoming</li>
+        <li>Florida</li>
+        <li>New Hampshire</li>
+        <li>South Dakota</li>
+        <li>Texas</li>
+        <li>Washington</li>
+        <li>Nevada</li>
+      </ul>
+      <p>
+        Illinois is the only state return UsTaxes prepares, with partial support
+        for 2020–2022. UsTaxes does not prepare state returns for 2023–2025 or
+        handle part-year or multistate returns. Skipping a state PDF does not
+        determine whether you need to file a state return.
+      </p>
       <h2>Get Started</h2>
       {isWeb() ? doubleButtons : singleButtons}
-      <section aria-labelledby="tax-year-coverage">
-        <h2 id="tax-year-coverage">Tax Year Coverage</h2>
-        <p>
-          Coverage is partial: some calculations use data the interview does not
-          collect, and some calculated forms are not included in the PDF.
-        </p>
-        <h3>Federal coverage for 2020–2025</h3>
-        <ul>
-          <li>
-            <strong>Inputs:</strong> W-2; Forms 1099-INT, 1099-DIV, 1099-B,
-            1099-R (normal IRA and pension distributions), SSA-1099, and 1098-E
-            (student loan interest). Only selected boxes and situations are
-            supported.
-          </li>
-          <li>
-            <strong>PDF attachments, when applicable:</strong> Schedules 1, 2,
-            3, B, D, E, EIC, and 8812; Forms 8889 (HSAs), 8949 (capital asset
-            transactions), 8959 (Additional Medicare Tax), and 8960 (Net
-            Investment Income Tax). Form 1040-V is included if there is a
-            balance due. The numbered schedules do not cover every line.
-          </li>
-          <li>
-            <strong>Credits:</strong> Child Tax Credit, Credit for Other
-            Dependents, and Earned Income Credit for supported cases.
-          </li>
-          <li>
-            <strong>2021–2025:</strong> Also includes Schedules A and SE,
-            limited Form 6251 (Alternative Minimum Tax), and Forms 8995/8995-A
-            for supported partnership income. For 2021 only, the app also
-            accepts advance Child Tax Credit amounts from Letter 6419.
-          </li>
-        </ul>
-        <h3>2025 additions and limitations</h3>
-        <ul>
-          <li>
-            <strong>Form 1099-DA:</strong> Enter total proceeds and cost basis;
-            the app reports them on Schedule D. The separate Form 8949
-            categories for digital assets reported by brokers are not
-            implemented.
-          </li>
-          <li>
-            <strong>Can print from interview inputs:</strong> Schedule 1-A can
-            use taxpayer information to calculate the senior deduction, but has
-            no inputs for tips, overtime premiums, or car loan interest. Form
-            8880 (Saver’s Credit) uses W-2 and IRA entries, but some eligibility
-            and credit-limit rules are missing. Form 4952 uses investment
-            interest entered under Itemized Deductions, but there is no input
-            for the prior-year carryforward.
-          </li>
-          <li>
-            <strong>Can print, but no interview inputs:</strong> Form 4547
-            (Trump Account election), Form 4797 (business property sales), Form
-            5329 (early distributions only), Form 8839 (employer adoption
-            benefits only), and Schedule R (credit for the elderly or disabled).
-          </li>
-          <li>
-            <strong>Can calculate but cannot print:</strong> Form 2441 (child
-            and dependent care), Form 8863 (education credits), Form 8962
-            (premium tax credit), Form 4137 (unreported tips), and Form 8919
-            (uncollected Social Security and Medicare tax on wages). These forms
-            also lack interview inputs.
-          </li>
-          <li>
-            <strong>Foreign tax credit:</strong> Schedule 3 can use an amount
-            supplied to the tax engine. There is no interview field for it, and
-            the app does not calculate or attach Form 1116.
-          </li>
-        </ul>
-        <p>
-          See the{' '}
-          <Link href={urls.coverageTracker}>2025 federal coverage tracker</Link>{' '}
-          for other gaps, including Schedule C and rental loss limitations.
-        </p>
-        <h3>State returns</h3>
-        <ul>
-          <li>
-            Illinois is the only state return supported, and only partially for
-            2020–2022.
-          </li>
-          <li>No state returns are prepared for 2023–2025.</li>
-          <li>
-            For all years, the app skips state PDFs for Alaska, Florida, Nevada,
-            New Hampshire, South Dakota, Tennessee, Texas, Washington, and
-            Wyoming. This does not determine whether you need to file a state
-            return. Part-year and multistate returns are not supported.
-          </li>
-        </ul>
-      </section>
       <h2>Get Involved!</h2>
       <p>
         The success of this project depends on user feedback. If you notice any
