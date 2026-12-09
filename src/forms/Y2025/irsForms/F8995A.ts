@@ -80,16 +80,18 @@ export default class F8995A extends F8995 {
   l11c = (): number | undefined =>
     ifNumber(this.l3c(), (num) => Math.min(num, this.l10c() ?? 0))
 
+  // Line 12: the amount from line 26, if any. Line 26 is blank when Part
+  // III is skipped for that business.
   l12a = (): number | undefined => ifNumber(this.l26a(), (num) => num)
   l12b = (): number | undefined => ifNumber(this.l26b(), (num) => num)
   l12c = (): number | undefined => ifNumber(this.l26c(), (num) => num)
 
   l13a = (): number | undefined =>
-    ifNumber(this.l12a(), (num) => Math.max(num, this.l11a() ?? 0))
+    ifNumber(this.l11a(), (num) => Math.max(num, this.l12a() ?? 0))
   l13b = (): number | undefined =>
-    ifNumber(this.l12b(), (num) => Math.max(num, this.l11b() ?? 0))
+    ifNumber(this.l11b(), (num) => Math.max(num, this.l12b() ?? 0))
   l13c = (): number | undefined =>
-    ifNumber(this.l12c(), (num) => Math.max(num, this.l11c() ?? 0))
+    ifNumber(this.l11c(), (num) => Math.max(num, this.l12c() ?? 0))
 
   // TODO: Patron reduction
   l14a = (): number | undefined => ifNumber(this.l2a(), () => 0)
@@ -105,13 +107,28 @@ export default class F8995A extends F8995 {
 
   l16 = (): number => sumFields([this.l15a(), this.l15b(), this.l15c()])
 
-  l17a = (): number | undefined => ifNumber(this.l3a(), (num) => num)
-  l17b = (): number | undefined => ifNumber(this.l3b(), (num) => num)
-  l17c = (): number | undefined => ifNumber(this.l3c(), (num) => num)
+  /**
+   * Part III: "Complete Part III only if your taxable income is more than
+   * $197,300 but not $247,300 ($394,600 and $494,600 if married filing
+   * jointly) and line 10 is less than line 3. Otherwise, skip Part III."
+   * Returns line 3 for a business that takes Part III, otherwise undefined.
+   */
+  partIIIAmount = (
+    l3: number | undefined,
+    l10: number | undefined
+  ): number | undefined => {
+    const l22 = this.l22()
+    if (l3 === undefined || l22 <= 0 || l22 > this.l23()) return undefined
+    return (l10 ?? 0) < l3 ? l3 : undefined
+  }
 
-  l18a = (): number | undefined => ifNumber(this.l10a(), (num) => num)
-  l18b = (): number | undefined => ifNumber(this.l10b(), (num) => num)
-  l18c = (): number | undefined => ifNumber(this.l10c(), (num) => num)
+  l17a = (): number | undefined => this.partIIIAmount(this.l3a(), this.l10a())
+  l17b = (): number | undefined => this.partIIIAmount(this.l3b(), this.l10b())
+  l17c = (): number | undefined => this.partIIIAmount(this.l3c(), this.l10c())
+
+  l18a = (): number | undefined => ifNumber(this.l17a(), () => this.l10a())
+  l18b = (): number | undefined => ifNumber(this.l17b(), () => this.l10b())
+  l18c = (): number | undefined => ifNumber(this.l17c(), () => this.l10c())
 
   l19a = (): number | undefined =>
     ifNumber(this.l17a(), (num) => num - (this.l18a() ?? 0))
