@@ -12,6 +12,9 @@ export default class TaxPayerMethods extends DomMethods {
       within(this.dom()).getByLabelText('Do you have a foreign address?')
   }
 
-  setIsForeignCountry = (value: boolean): void =>
-    (value ? userEvent.click : userEvent.clear)(this.g.foreignCountryBox())
+  setIsForeignCountry = (value: boolean): void => {
+    if (this.g.foreignCountryBox().checked !== value) {
+      userEvent.click(this.g.foreignCountryBox())
+    }
+  }
 }
