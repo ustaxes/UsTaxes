@@ -175,6 +175,10 @@ export default class Schedule8812 extends F1040Attachment {
   }
 
   part2a = (): Part2a => {
+    // If you file Form 2555, you cannot claim the additional child tax
+    // credit (IRC 24(d)(3); Schedule 8812 instructions, Part II-A).
+    if (this.f1040.f2555 !== undefined) return { allowed: false }
+
     const l16a = Math.max(0, this.l12() - this.l14())
     const l16bdeps = this.l4()
 
@@ -271,8 +275,12 @@ export default class Schedule8812 extends F1040Attachment {
     }
   }
 
-  l27 = (): number | undefined =>
-    this.l12no() ? 0 : (this.part2a().toLine27 ?? this.part2b().toLine27)
+  l27 = (): number | undefined => {
+    if (this.l12no()) return 0
+    const part2a = this.part2a()
+    if (!part2a.allowed) return 0
+    return part2a.toLine27 ?? this.part2b().toLine27
+  }
 
   fields = (): Field[] => {
     const part2a = this.part2a()
