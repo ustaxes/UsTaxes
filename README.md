@@ -138,5 +138,5 @@ Please reach out to us on our [discord][discord-url] if you run into any problem
 [release-badge]: https://badgen.net/github/release/ustaxes/ustaxes
 [desktop-releases]: https://github.com/ustaxes/UsTaxes/releases/
 [github-issues]: https://github.com/ustaxes/ustaxes/issues
-[tauri-setup]: https://tauri.studio/en/docs/getting-started/intro/#setting-up-your-environment
-[tauri-root]: https://tauri.studio
+[tauri-setup]: https://tauri.app/en/docs/getting-started/intro/#setting-up-your-environment
+[tauri-root]: https://tauri.app
