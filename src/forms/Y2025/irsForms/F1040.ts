@@ -600,12 +600,8 @@ export default class F1040 extends F1040Base {
 
   // tax withheld from 1099s
   l25b = (): number =>
-    this.f1099rs().reduce(
-      (res, f1099) => res + f1099.form.federalIncomeTaxWithheld,
-      0
-    ) +
-    this.f1099ssas().reduce(
-      (res, f1099) => res + f1099.form.federalIncomeTaxWithheld,
+    this.info.f1099s.reduce(
+      (res, f1099) => res + (f1099.form.federalIncomeTaxWithheld ?? 0),
       0
     )
 

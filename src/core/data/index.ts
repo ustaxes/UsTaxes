@@ -141,6 +141,8 @@ export interface F1099BData {
   shortTermCostBasis: number
   longTermProceeds: number
   longTermCostBasis: number
+  /** Federal income tax withheld (1099-B box 4). Flows to Form 1040 line 25b. */
+  federalIncomeTaxWithheld?: number
 }
 
 export interface F1099DAData {
@@ -148,10 +150,14 @@ export interface F1099DAData {
   shortTermCostBasis: number
   longTermProceeds: number
   longTermCostBasis: number
+  /** Federal income tax withheld (1099-DA box 4). Flows to Form 1040 line 25b. */
+  federalIncomeTaxWithheld?: number
 }
 
 export interface F1099IntData {
   income: number
+  /** Federal income tax withheld (1099-INT box 4). Flows to Form 1040 line 25b. */
+  federalIncomeTaxWithheld?: number
   /**
    * Specified private activity bond interest (1099-INT box 9).
    * Flows to Form 6251 line 2g for AMT.
@@ -163,6 +169,8 @@ export interface F1099DivData {
   dividends: number
   qualifiedDividends: number
   totalCapitalGainsDistributions: number
+  /** Federal income tax withheld (1099-DIV box 4). Flows to Form 1040 line 25b. */
+  federalIncomeTaxWithheld?: number
   /**
    * Specified private activity bond interest dividends (1099-DIV box 6).
    * Flows to Form 6251 line 2g for AMT.
