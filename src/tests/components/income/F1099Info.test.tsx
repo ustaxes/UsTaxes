@@ -205,5 +205,31 @@ describe('F1099Info', () => {
         expect(screen.getByText('1099-B')).toBeInTheDocument()
       })
     })
+
+    it('saves optional Box 4 withholding on 1099-INT', async () => {
+      const { labelTextChange, selectOption, buttonClick } =
+        setup(testInformationState)
+
+      buttonClick('Add')
+
+      selectOption('Form Type', Income1099Type.INT)
+      labelTextChange(
+        'Enter name of bank, broker firm, or other payer',
+        'Withholding Bank'
+      )
+      selectOption(/Recipient/, PersonRole.PRIMARY)
+      labelTextChange(/Interest Income/, '1000')
+      labelTextChange(/Federal Income Tax Withheld/, '150')
+
+      buttonClick('Save')
+
+      await waitFor(() => {
+        expect(screen.getByText('Withholding Bank')).toBeInTheDocument()
+        expect(
+          screen.getByText(/Federal Income Tax Withheld/)
+        ).toBeInTheDocument()
+        expect(screen.getByText('$150')).toBeInTheDocument()
+      })
+    })
   })
 })
