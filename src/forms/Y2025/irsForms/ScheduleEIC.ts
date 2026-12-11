@@ -134,10 +134,17 @@ export default class ScheduleEIC extends F1040Attachment {
   }
 
   // 4.1 - covered by income limit check
-  //
-  // TODO: ('4.2: Not checking taxpayer age') 4
+  // Step 4.2 (2025 Pub. 596, Rule 11): both January 1 birthdays qualify.
   over25Under65 = (): boolean => {
-    return true
+    const { primaryPerson, spouse } = this.f1040.info.taxPayer
+    const meetsAgeRequirement = (dob?: Date): boolean =>
+      dob !== undefined &&
+      dob >= new Date(1961, 0, 1) &&
+      dob < new Date(2001, 0, 2)
+    return (
+      meetsAgeRequirement(primaryPerson.dateOfBirth) ||
+      (this.jointReturn() && meetsAgeRequirement(spouse?.dateOfBirth))
+    )
   }
 
   //
@@ -329,12 +336,11 @@ export default class ScheduleEIC extends F1040Attachment {
         )
       ) ||
         this.passPub596()) &&
+      // Step 4
+      (this.atLeastOneChild() || this.over25Under65()) &&
       !(
-        // Step 4
-        (
-          this.f1040.info.taxPayer.filingStatus !== FilingStatus.MFJ &&
-          this.dependentOfAnother()
-        )
+        this.f1040.info.taxPayer.filingStatus !== FilingStatus.MFJ &&
+        this.dependentOfAnother()
       ) &&
       this.credit() > 0
     )

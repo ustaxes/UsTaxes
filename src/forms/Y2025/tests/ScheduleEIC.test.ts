@@ -229,3 +229,55 @@ describe('ScheduleEIC 2025 computation', () => {
     expect(f1040.scheduleEIC.qualifyingDependents()).toEqual(kids.slice(0, 3))
   })
 })
+
+describe('ScheduleEIC 2025 taxpayer age test', () => {
+  it.each([
+    ['1959-06-15', 0],
+    ['1960-12-31', 0],
+    ['1961-01-01', 649],
+    ['1990-06-15', 649],
+    ['2001-01-01', 649],
+    ['2001-01-02', 0],
+    ['2003-06-15', 0],
+    ['invalid', 0]
+  ] as const)(
+    'childless filer born %s receives $%i on line 27a',
+    (dob, credit) => {
+      const form = eicReturn(8460, [])
+      // The date picker supplies a local calendar date.
+      form.info.taxPayer.primaryPerson.dateOfBirth = new Date(dob + 'T00:00:00')
+      expect(form.l27a()).toBe(credit)
+    }
+  )
+
+  it.each([
+    ['2003-06-15', '1990-06-15', 649],
+    ['1990-06-15', '1959-06-15', 649],
+    ['2003-06-15', '1959-06-15', 0]
+  ] as const)(
+    'checks both joint filers born %s and %s',
+    (primary, spouse, credit) => {
+      const form = eicReturn(8460, [], {}, FilingStatus.MFJ)
+      form.info.taxPayer.primaryPerson.dateOfBirth = new Date(primary)
+      if (form.info.taxPayer.spouse) {
+        form.info.taxPayer.spouse.dateOfBirth = new Date(spouse)
+      }
+      expect(form.l27a()).toBe(credit)
+    }
+  )
+
+  it.each(['2003-06-15', '1959-06-15'])(
+    'allows a filer born %s with a qualifying child',
+    (dob) => {
+      const form = eicReturn(8460, [child('2022-06-15')])
+      form.info.taxPayer.primaryPerson.dateOfBirth = new Date(dob)
+      expect(form.l27a()).toBe(2882)
+    }
+  )
+
+  it('applies the age test when the only dependent is a 19-year-old nonstudent', () => {
+    const form = eicReturn(8460, [child('2006-06-15')])
+    form.info.taxPayer.primaryPerson.dateOfBirth = new Date('2003-06-15')
+    expect(form.l27a()).toBe(0)
+  })
+})
