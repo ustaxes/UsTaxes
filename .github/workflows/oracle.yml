@@ -1,6 +1,6 @@
 # Differential test of the Y2025 federal calculations against PolicyEngine-US
 # and Tax-Calculator (see oracle/README.md). Fails on any disagreement that
-# oracle/known_issues.py does not explain.
+# oracle/expectations/ does not record.
 name: Oracle
 on:
   pull_request:
@@ -30,6 +30,8 @@ jobs:
         run: |
           uv venv --python 3.12 oracle/.venv
           uv pip install --python oracle/.venv/bin/python -r oracle/requirements.txt
+      - name: Test oracle comparison and waivers
+        run: oracle/.venv/bin/python -m unittest discover -s oracle
       - name: Run 2025 corpus
         run: oracle/.venv/bin/python oracle/run.py --year 2025
       - name: Upload report

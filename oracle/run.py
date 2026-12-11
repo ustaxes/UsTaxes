@@ -6,10 +6,9 @@
 Computes every return in the year's checked-in corpus (oracle/corpus/) in
 all three engines and writes oracle/out/report.md plus raw JSON.
 
-Each UsTaxes disagreement is attributed to the first field it shows up on
-and then either explained by an entry in known_issues.py or reported as
-unexplained. A few unexplained returns per field are shrunk to a minimal
-return that still disagrees.
+Exact, reviewed discrepancies for specific inputs and field values are
+ignored. Other mismatches on the same return still fail. A few returns
+per unexpected field are shrunk to a smaller example.
 
 Exit status: 1 if any return is unexplained (or, with --strict, if a known
 issue matched nothing and may be fixed), else 0.
@@ -22,7 +21,7 @@ import json
 import platform
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
@@ -33,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare import FIELDS, ScenarioResult, compare  # noqa: E402
 from corpus import YEARS, corpus_path, load  # noqa: E402
 from engines import REPO_ROOT, run_policyengine, run_taxcalc, run_ustaxes  # noqa: E402
-from known_issues import KNOWN_ISSUES, KnownIssue, explain  # noqa: E402
+from known_issues import KNOWN_ISSUES, Expectation, KnownIssue, Triage, load_expectations, triage  # noqa: E402
 from scenarios import Scenario, normalize, random_scenarios, shrink_candidates  # noqa: E402
 
 ORDER = ["ERROR"] + FIELDS
@@ -51,6 +50,7 @@ class YearRun:
     year: int
     source: str
     results: dict[str, ScenarioResult]
+    cases: dict[str, Triage] = field(default_factory=dict)
     known: dict[str, list[ScenarioResult]] = field(default_factory=lambda: defaultdict(list))
     unexplained: list[ScenarioResult] = field(default_factory=list)
     shrunk: dict[str, list[ScenarioResult]] = field(default_factory=lambda: defaultdict(list))
@@ -60,7 +60,8 @@ class YearRun:
         return sum(1 for r in self.results.values() if r.root is None)
 
     def stale(self) -> list[KnownIssue]:
-        return [i for i in KNOWN_ISSUES if self.year in i.years and not self.known.get(i.id)]
+        matched = {case.known_issue for case in self.cases.values()}
+        return [i for i in KNOWN_ISSUES if self.year in i.years and i.id not in matched]
 
 
 def evaluate(cfg: Config, year: int, scenarios: list[Scenario], tag: str) -> dict[str, ScenarioResult]:
@@ -74,47 +75,52 @@ def evaluate(cfg: Config, year: int, scenarios: list[Scenario], tag: str) -> dic
     return {s["id"]: compare(s, u[s["id"]], pe[s["id"]], tc[s["id"]]) for s in scenarios}
 
 
-def shrink(cfg: Config, year: int, failing: list[ScenarioResult], max_rounds: int = 25) -> list[ScenarioResult]:
-    """Simplify each return while it stays unexplained with the same root.
-
-    Requiring "still unexplained" stops a return from shrinking into a known
-    bug and losing the new one it was reported for.
-    """
-    current = {r.scenario["id"]: r for r in failing}
+def shrink(
+    cfg: Config,
+    year: int,
+    failing: list[ScenarioResult],
+    expectations: dict[str, Expectation],
+    max_rounds: int = 25,
+) -> list[tuple[str, ScenarioResult]]:
+    """Simplify each return while the same field is still unexpected."""
+    current = {r.scenario["id"]: (triage(r, expectations).unexpected_root, r) for r in failing}
     for rnd in range(max_rounds):
-        cands = [(key, c) for key, r in current.items() for c in shrink_candidates(r.scenario)]
+        cands = [(key, c) for key, (_, r) in current.items() if r.error is None for c in shrink_candidates(r.scenario)]
         if not cands:
             break
         results = evaluate(cfg, year, [c for _, c in cands], f"shrink {rnd + 1}")
         progressed = False
-        for key, r in list(current.items()):
+        for key, (root, r) in list(current.items()):
             for k2, c in cands:
+                if k2 != key:
+                    continue
                 cr = results[c["id"]]
-                if k2 == key and cr.root == r.root and explain(year, cr) is None:
-                    current[key] = cr
+                # The changed input has no waiver. Do not let an already
+                # waived field become an earlier failure in the example.
+                if triage(cr, expectations).unexpected_root == root:
+                    current[key] = (root, cr)
                     progressed = True
                     break
         if not progressed:
             break
-    return list(current.values())
+    return [(root, r) for root, r in current.values() if root is not None]
 
 
 def run_year(cfg: Config, year: int, scenarios: list[Scenario], source: str) -> YearRun:
+    expectations = load_expectations(year)
     yr = YearRun(year, source, evaluate(cfg, year, scenarios, "main"))
-    for r in yr.results.values():
-        if r.root is None:
-            continue
-        issue = explain(year, r)
-        if issue:
-            yr.known[issue.id].append(r)
-        else:
-            yr.unexplained.append(r)
     by_root: dict[str, list[ScenarioResult]] = defaultdict(list)
-    for r in yr.unexplained:
-        by_root[r.root].append(r)
+    for sid, r in yr.results.items():
+        case = triage(r, expectations)
+        yr.cases[sid] = case
+        if case.unexpected_root is not None:
+            yr.unexplained.append(r)
+            by_root[case.unexpected_root].append(r)
+        elif case.known_issue is not None:
+            yr.known[case.known_issue].append(r)
     picks = [r for rs in by_root.values() for r in rs[: cfg.examples]]
-    for r in shrink(cfg, year, picks) if picks else []:
-        yr.shrunk[r.root].append(r)
+    for root, r in shrink(cfg, year, picks, expectations) if picks else []:
+        yr.shrunk[root].append(r)
     return yr
 
 
@@ -167,8 +173,8 @@ def describe(s: Scenario) -> str:
 def _field_table(r: ScenarioResult) -> list[str]:
     out = ["| Field | UsTaxes | PolicyEngine | Tax-Calculator |", "|---|---:|---:|---:|"]
     for f in r.fields:
-        if f.mismatch or f.oracles_disagree:
-            mark = " ⚠" if f.mismatch else " (oracles differ)"
+        if f.judgment != "match":
+            mark = " ⚠" if f.mismatch else f" ({f.judgment})"
             out.append(f"| `{f.field}`{mark} | {fmt(f.ustaxes)} | {fmt(f.pe)} | {fmt(f.tc)} |")
     return out
 
@@ -181,7 +187,7 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
         "",
         "## Summary",
         "",
-        "| Year | Source | Returns | Match | Known issues | **Unexplained** |",
+        "| Year | Source | Returns | No mismatches | Known issues | **Unexplained** |",
         "|---|---|---:|---:|---:|---:|",
     ]
     for yr in runs:
@@ -190,23 +196,31 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
             f"| {yr.year} | {yr.source} | {len(yr.results)} | {yr.clean} | {known} | **{len(yr.unexplained)}** |"
         )
 
-    lines += ["", "## Known issues", "", "| Issue | Year | Returns | Tracking |", "|---|---|---:|---|"]
+    lines += ["", "## Known issues", "", "| Issue | Year | Returns | Description | Tracking |", "|---|---|---:|---|---|"]
     for yr in runs:
+        stale = {issue.id for issue in yr.stale()}
         for issue in KNOWN_ISSUES:
             n = len(yr.known.get(issue.id, []))
             if yr.year in issue.years:
-                flag = "" if n else " ⚠ matched nothing — fixed?"
-                lines.append(f"| `{issue.id}`{flag} | {yr.year} | {n} | {issue.tracking} |")
+                flag = " ⚠ matched nothing — fixed?" if issue.id in stale else ""
+                lines.append(f"| `{issue.id}`{flag} | {yr.year} | {n} | {issue.summary} | {issue.tracking} |")
+
+    lines += ["", "## Unjudged fields", "", "| Year | Field | Oracles differ | No second comparable oracle |", "|---|---|---:|---:|"]
+    for yr in runs:
+        unjudged = Counter((f.field, f.judgment) for r in yr.results.values() for f in r.fields if f.unjudged)
+        for name in FIELDS:
+            differ = unjudged[name, "oracles differ"]
+            missing = unjudged[name, "no second comparable oracle"]
+            if differ or missing:
+                lines.append(f"| {yr.year} | `{name}` | {differ} | {missing} |")
 
     for yr in runs:
         lines += ["", f"## {yr.year}", ""]
         if not yr.unexplained:
             lines += ["No unexplained disagreements."]
             continue
-        by_root: dict[str, int] = defaultdict(int)
-        for r in yr.unexplained:
-            by_root[r.root] += 1
-        lines += ["Unexplained returns by first differing field:", "", "| Field | Returns |", "|---|---:|"]
+        by_root = Counter(case.unexpected_root for case in yr.cases.values() if case.unexpected_root is not None)
+        lines += ["Unexplained returns by first unexpected field:", "", "| Field | Returns |", "|---|---:|"]
         for root in sorted(by_root, key=ORDER.index):
             lines.append(f"| `{root}` | {by_root[root]} |")
         errors: dict[str, int] = defaultdict(int)
@@ -214,7 +228,7 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
             if r.error:
                 errors[r.error] += 1
         if errors:
-            lines += ["", "UsTaxes errors:", ""]
+            lines += ["", "Engine output errors:", ""]
             lines += [f"- {c} × `{e}`" for e, c in sorted(errors.items(), key=lambda x: -x[1])]
         lines += ["", "### Minimal examples", ""]
         for root in sorted(yr.shrunk, key=ORDER.index):
@@ -228,13 +242,16 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
 def write_raw(cfg: Config, yr: YearRun) -> None:
     raw = {}
     for sid, r in yr.results.items():
-        issue = explain(yr.year, r)
+        case = yr.cases[sid]
         raw[sid] = {
             "scenario": r.scenario,
             "root": r.root,
-            "known_issue": issue.id if issue else None,
+            "unexpected_root": case.unexpected_root,
+            "known_issue": case.known_issue,
             "error": r.error,
-            "fields": {f.field: {"ustaxes": f.ustaxes, "pe": f.pe, "tc": f.tc} for f in r.fields},
+            "fields": {
+                f.field: {"ustaxes": f.ustaxes, "pe": f.pe, "tc": f.tc, "judgment": f.judgment} for f in r.fields
+            },
         }
     (cfg.out / f"results-{yr.year}.json").write_text(json.dumps(raw, indent=1, default=float))
 
@@ -245,7 +262,7 @@ def main() -> None:
     ap.add_argument("--random", type=int, metavar="N", help="use N fresh random returns instead of the corpus")
     ap.add_argument("--seed", type=int, default=1, help="seed for --random")
     ap.add_argument("--examples", type=int, default=3, help="unexplained returns to shrink per field (0 = skip)")
-    ap.add_argument("--strict", action="store_true", help="also fail when a known issue matched nothing")
+    ap.add_argument("--strict", action="store_true", help="on the checked-in corpus, also fail when a known issue matched nothing")
     ap.add_argument(
         "--ustaxes-root",
         type=Path,
@@ -254,6 +271,8 @@ def main() -> None:
     )
     ap.add_argument("--out", type=Path, default=REPO_ROOT / "oracle" / "out", help="report directory")
     args = ap.parse_args()
+    if args.strict and args.random is not None:
+        ap.error("--strict requires the checked-in corpus")
 
     cfg = Config(root=args.ustaxes_root.resolve(), out=args.out.resolve(), examples=args.examples)
     cfg.out.mkdir(parents=True, exist_ok=True)

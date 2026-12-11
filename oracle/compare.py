@@ -39,11 +39,10 @@ BASE_TOL = 1.0
 TABLE_TOL = 12.0
 
 
-def dollars(v: Optional[float]) -> Optional[float]:
-    """Round to whole dollars, halves away from zero (IRS rounding rule)."""
-    if v is None:
-        return None
-    v = float(v)
+def dollars(v: Any) -> float:
+    """Round a finite amount to whole dollars, halves away from zero."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError(f"expected a finite number, got {v!r}")
     return math.copysign(math.floor(abs(v) + 0.5), v)
 
 
@@ -80,23 +79,25 @@ def tolerance(field: str, table: bool) -> float:
 @dataclass
 class FieldResult:
     field: str
-    ustaxes: Optional[float]
-    pe: Optional[float]
-    tc: Optional[float]
-    consensus: Optional[float]  # None when the oracles disagree
+    ustaxes: float
+    pe: float | None
+    tc: float
+    consensus: float | None  # None when the field is unjudged
     tol: float
 
     @property
-    def oracles_disagree(self) -> bool:
+    def unjudged(self) -> bool:
         return self.consensus is None
 
     @property
+    def judgment(self) -> str:
+        if self.unjudged:
+            return "no second comparable oracle" if self.pe is None else "oracles differ"
+        return "mismatch" if self.mismatch else "match"
+
+    @property
     def mismatch(self) -> bool:
-        return (
-            self.consensus is not None
-            and self.ustaxes is not None
-            and abs(self.ustaxes - self.consensus) > self.tol
-        )
+        return self.consensus is not None and abs(self.ustaxes - self.consensus) > self.tol
 
 
 @dataclass
@@ -122,24 +123,35 @@ def compare(
     tc: dict[str, Any],
 ) -> ScenarioResult:
     if "error" in u:
-        return ScenarioResult(scenario, u["error"], [])
-    # PolicyEngine sometimes imputes credits outside our scope; if so its
-    # bottom line is not comparable, so lean on Tax-Calculator alone there.
-    pe_extra = abs(pe.get("_other_refundable", 0)) > 1
-    # Tolerances key off taxable income, which both oracles agree on in
-    # almost every case; take Tax-Calculator's when they do not.
+        return ScenarioResult(scenario, f"UsTaxes: {u['error']}", [])
+
+    def amount(engine: str, field: str, value: Any) -> float:
+        try:
+            return dollars(value)
+        except ValueError as exc:
+            raise ValueError(f"{engine} {field}: {exc}") from exc
+
+    try:
+        # Validate all required outputs even when the other oracles disagree.
+        # In particular, JSON.stringify serializes NaN or infinity as null.
+        uv = {f: amount("UsTaxes", f, u.get(f)) for f in FIELDS}
+        pv = {f: amount("PolicyEngine", f, pe.get(f)) for f in FIELDS}
+        tv = {f: amount("Tax-Calculator", f, tc.get(f)) for f in FIELDS}
+        extra_refundable = pe.get("_other_refundable", 0)
+        amount("PolicyEngine", "_other_refundable", extra_refundable)
+    except ValueError as exc:
+        return ScenarioResult(scenario, str(exc), [])
+
+    # PolicyEngine sometimes imputes credits outside our scope. A single
+    # comparable oracle is not enough to judge the bottom line.
+    pe_extra = abs(extra_refundable) > 1
+    # Tolerances key off Tax-Calculator's (unrounded) taxable income.
     table = uses_tax_table(scenario, tc["taxable_income"])
     results = []
     for f in FIELDS:
         tol = tolerance(f, table)
-        uv = dollars(u.get(f))
-        pv = None if (pe_extra and f == "net_income_tax") else dollars(pe.get(f))
-        tv = dollars(tc.get(f))
-        if pv is None:
-            cons = tv
-        elif abs(pv - tv) <= tol:
-            cons = (pv + tv) / 2
-        else:
-            cons = None
-        results.append(FieldResult(f, uv, pv, tv, cons, tol))
+        p = None if pe_extra and f == "net_income_tax" else pv[f]
+        t = tv[f]
+        cons = (p + t) / 2 if p is not None and abs(p - t) <= tol else None
+        results.append(FieldResult(f, uv[f], p, t, cons, tol))
     return ScenarioResult(scenario, None, results)

@@ -8,12 +8,24 @@ open-source tax engines:
 
 It computes a fixed set of 2025 returns in all three engines. A UsTaxes
 value is flagged only when **both oracles agree with each other** and
-UsTaxes differs from them. When the two oracles disagree, that field isn't
-judged, so a bug in one oracle can't produce a false finding.
+UsTaxes differs from them. When the two oracles disagree or one is not
+comparable, that field is unjudged, not a match. Missing or non-finite
+required outputs fail the run.
 
-Known UsTaxes bugs are listed in `known_issues.py`. A run passes when every
-disagreement is explained by one of them, so it can gate CI
-(`.github/workflows/oracle.yml`) while those bugs are being fixed.
+The checked-in `expectations/y2025.json` records discrepancies already
+present on the original 2025 corpus. Each entry records a scenario ID, a
+hash of its normalized input, the anchor (first differing field), and the
+exact rounded `[UsTaxes, PolicyEngine, Tax-Calculator]` values for each
+mismatching field. A waiver applies only while the same input and anchor
+still reproduce. Any new or changed mismatch, including one later on the
+same return, fails CI. `known_issues.py` contains the issue descriptions and
+tracking links.
+
+When fixing a known issue, remove its obsolete entries or fields rather than
+regenerating the file from a failing run. Once no entries refer to that issue,
+remove it from `known_issues.py` too. Add new expectations only for an
+independently confirmed issue, not just to turn CI green. Fresh `--random`
+inputs have no waivers unless they exactly match a recorded corpus case.
 
 ## Setup
 
@@ -40,15 +52,16 @@ is 1 if any disagreement is unexplained.
 The report starts with the UsTaxes branch and commit, the engine versions,
 and the Python and Node versions. Then come:
 
-- a summary: matching returns, known-issue returns, unexplained returns;
+- a summary: returns with no mismatches on judged fields, returns with only
+  expected discrepancies, and returns with unexpected discrepancies;
 - a known-issues table with a count per issue. An issue that matched no
-  return is flagged _matched nothing — fixed?_. Delete fixed entries; with
-  `--strict`, a stale entry also fails the run.
-- each unexplained group, keyed by the **first** field that differs in
-  dependency order (SE tax → taxable SS → AGI → deductions → taxable income →
-  tax → credits), with a few returns **shrunk** to a minimal example. A
-  return is shrunk only while it keeps the same first field _and_ stays
-  unexplained, so it can't shrink into a known bug.
+  return is flagged _matched nothing — fixed?_. On the full corpus,
+  `--strict` also fails on such issues;
+- coverage counts for unjudged fields, split by why there was no consensus;
+- each failing group, keyed by the **first unexpected** field in dependency
+  order, with examples reduced while keeping that same unexpected field.
+  If a change to the input exposes an earlier known discrepancy, the original
+  case is retained instead.
 
 Options:
 

@@ -280,7 +280,13 @@ const line = (obj: unknown, ...names: string[]): number => {
     const fn = o[name]
     if (typeof fn === 'function') {
       const v = (fn as () => unknown).call(obj)
-      return typeof v === 'number' ? v : 0
+      if (v === undefined) return 0 // an intentionally blank tax line
+      if (typeof v !== 'number' || !Number.isFinite(v)) {
+        throw new Error(
+          `invalid amount on ${String(o.constructor.name)}.${name}`
+        )
+      }
+      return v
     }
   }
   throw new Error(`no ${names.join('/')} on ${String(o.constructor.name)}`)
