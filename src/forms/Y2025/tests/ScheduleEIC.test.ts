@@ -2,7 +2,11 @@
 
 import * as federal from '../data/federal'
 import { testKit, commonTests } from '.'
-import type { Dependent, IncomeW2 } from 'ustaxes/core/data'
+import type {
+  Dependent,
+  IncomeW2,
+  QualifyingInformation
+} from 'ustaxes/core/data'
 import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
 import { blankState } from 'ustaxes/redux/reducer'
@@ -54,6 +58,19 @@ const child = (
   dateOfBirth: new Date(dateOfBirth),
   relationship: 'son',
   qualifyingInfo: { numberOfMonths, isStudent }
+})
+
+const withInfo = (
+  d: Dependent,
+  info: Partial<QualifyingInformation>
+): Dependent => ({
+  ...d,
+  qualifyingInfo: {
+    numberOfMonths: 12,
+    isStudent: false,
+    ...d.qualifyingInfo,
+    ...info
+  }
 })
 
 const eicReturn = (
@@ -257,5 +274,105 @@ describe('ScheduleEIC 2025 computation', () => {
     // Born in March: alive 10 months, 3 of them in the filer's home.
     const f1040 = eicReturn(15000, [child('2025-03-15', false, 3)])
     expect(f1040.scheduleEIC.qualifyingDependents()).toHaveLength(0)
+  })
+
+  describe('child born or who died during the year', () => {
+    // Born in March: alive about 9.5 months, 3 of them in the filer's home.
+    // Without an answer this fails the birth-month estimate (see above).
+    const marchNewborn = child('2025-03-15', false, 3)
+    const fourMonthsThenDied = child('2015-06-15', false, 4)
+
+    it('uses the answer for a newborn instead of the months estimate', () => {
+      const yes = eicReturn(15000, [
+        withInfo(marchNewborn, { livedWithMoreThanHalfOfLife: true })
+      ])
+      expect(yes.scheduleEIC.credit()).toBe(4328)
+      expect(yes.scheduleEIC.numberMonths()).toEqual([12])
+
+      // Born in October with 3 months passes the estimate, but the filer
+      // said no.
+      const no = eicReturn(15000, [
+        withInfo(child('2025-10-15', false, 3), {
+          livedWithMoreThanHalfOfLife: false
+        })
+      ])
+      expect(no.scheduleEIC.qualifyingDependents()).toHaveLength(0)
+      expect(no.scheduleEIC.credit()).toBe(312)
+    })
+
+    it('counts a child who died after living with the filer most of their life', () => {
+      const f1040 = eicReturn(15000, [
+        withInfo(fourMonthsThenDied, {
+          diedThisYear: true,
+          livedWithMoreThanHalfOfLife: true
+        })
+      ])
+      expect(f1040.scheduleEIC.credit()).toBe(4328)
+      // Line 6 shows 12 for a child who died during the year.
+      expect(f1040.scheduleEIC.numberMonths()).toEqual([12])
+    })
+
+    it('does not count a child who died if the filer answered no', () => {
+      const f1040 = eicReturn(15000, [
+        withInfo(fourMonthsThenDied, {
+          diedThisYear: true,
+          livedWithMoreThanHalfOfLife: false
+        })
+      ])
+      expect(f1040.scheduleEIC.qualifyingDependents()).toHaveLength(0)
+    })
+
+    it('falls back to more than 6 months for a child who died without an answer', () => {
+      const four = eicReturn(15000, [
+        withInfo(fourMonthsThenDied, { diedThisYear: true })
+      ])
+      expect(four.scheduleEIC.qualifyingDependents()).toHaveLength(0)
+
+      const seven = eicReturn(15000, [
+        withInfo(child('2015-06-15', false, 7), { diedThisYear: true })
+      ])
+      expect(seven.scheduleEIC.credit()).toBe(4328)
+      expect(seven.scheduleEIC.numberMonths()).toEqual([12])
+    })
+
+    it('ignores the answer for a child neither born nor who died this year', () => {
+      const f1040 = eicReturn(15000, [
+        withInfo(child('2015-06-15', false, 3), {
+          livedWithMoreThanHalfOfLife: true
+        })
+      ])
+      expect(f1040.scheduleEIC.qualifyingDependents()).toHaveLength(0)
+    })
+  })
+
+  describe('Form 1040 "lived with you more than half of 2025" checkboxes', () => {
+    const livedWithBoxes = (f1040: F1040): Array<boolean | undefined> =>
+      ['c1_12', 'c1_14', 'c1_16', 'c1_18'].map((box) => {
+        const instr = f1040
+          .fillInstructions()
+          .find((i) => i.name.endsWith(`.${box}[0]`))
+        return instr?.kind === 'checkbox' ? instr.value : undefined
+      })
+
+    it('checks each dependent separately', () => {
+      const f1040 = eicReturn(15000, [
+        child('2015-06-15', false, 12),
+        child('2016-06-15', false, 3)
+      ])
+      expect(livedWithBoxes(f1040)).toEqual([true, false, false, false])
+    })
+
+    it('applies the born or died exception', () => {
+      const f1040 = eicReturn(15000, [
+        withInfo(child('2025-03-15', false, 3), {
+          livedWithMoreThanHalfOfLife: true
+        }),
+        withInfo(child('2015-06-15', false, 4), {
+          diedThisYear: true,
+          livedWithMoreThanHalfOfLife: true
+        })
+      ])
+      expect(livedWithBoxes(f1040)).toEqual([true, true, false, false])
+    })
   })
 })
