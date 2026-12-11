@@ -86,6 +86,18 @@ def load_expectations(year: int) -> dict[str, Expectation]:
     return result
 
 
+def unused_expectations(expectations: dict[str, Expectation], cases: dict[str, Triage]) -> list[str]:
+    """Recorded waivers that no return in this run used.
+
+    A waiver goes unused when its return now matches, its input or anchor
+    changed, or the return is missing from the run. On the checked-in corpus
+    such entries are obsolete and should be removed.
+    """
+    return sorted(
+        sid for sid, exp in expectations.items() if (case := cases.get(sid)) is None or case.known_issue != exp.issue
+    )
+
+
 def triage(result: ScenarioResult, expectations: dict[str, Expectation]) -> Triage:
     if result.error is not None:
         return Triage(unexpected_root="ERROR")

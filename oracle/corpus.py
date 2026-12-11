@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -68,7 +69,7 @@ def main() -> None:
     for year in args.year or YEARS:
         c = build(year, args.random)
         write(c, corpus_path(year))
-        print(f"{corpus_path(year).relative_to(Path.cwd()) if corpus_path(year).is_relative_to(Path.cwd()) else corpus_path(year)}: {len(c['scenarios'])} returns")
+        print(f"{os.path.relpath(corpus_path(year))}: {len(c['scenarios'])} returns")
 
 
 if __name__ == "__main__":

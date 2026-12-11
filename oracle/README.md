@@ -46,7 +46,7 @@ oracle/.venv/bin/python oracle/run.py
 ```
 
 This runs the checked-in 2025 corpus and writes `oracle/out/report.md` and
-`oracle/out/results-2025.json`. It takes about two minutes. The exit status
+`oracle/out/results-2025.json`. It takes a few minutes (about four on a 3-CPU machine). The exit status
 is 1 if any disagreement is unexplained.
 
 The report starts with the UsTaxes branch and commit, the engine versions,
@@ -55,8 +55,9 @@ and the Python and Node versions. Then come:
 - a summary: returns with no mismatches on judged fields, returns with only
   expected discrepancies, and returns with unexpected discrepancies;
 - a known-issues table with a count per issue. An issue that matched no
-  return is flagged _matched nothing — fixed?_. On the full corpus,
-  `--strict` also fails on such issues;
+  return is flagged _matched nothing — fixed?_, and so is each recorded
+  expectation that no return used. On the full corpus, `--strict` also
+  fails on either;
 - coverage counts for unjudged fields, split by why there was no consensus;
 - each failing group, keyed by the **first unexpected** field in dependency
   order, with examples reduced while keeping that same unexpected field.
@@ -67,7 +68,8 @@ Options:
 
 - `--examples N` sets how many unexplained returns to shrink per group
   (default 3; `0` skips shrinking).
-- `--strict` also fails on known issues that matched nothing.
+- `--strict` also fails on known issues or recorded expectations that
+  matched nothing.
 - `--random N --seed S` uses N fresh random returns instead of the corpus,
   for exploring beyond the fixed set.
 - `--ustaxes-root PATH` tests a different checkout or worktree, such as an

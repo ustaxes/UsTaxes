@@ -7,9 +7,13 @@ on:
     branches: [master]
     paths:
       - 'src/core/**'
-      - 'src/forms/F1040Base.ts'
+      # Shared form modules (F1040Base, errors, ...) that Y2025 imports.
+      - 'src/forms/*.ts'
       - 'src/forms/Y2025/**'
       - 'oracle/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
       - '.github/workflows/oracle.yml'
 
 permissions:
@@ -26,6 +30,9 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: oracle/requirements.txt
       - name: Install oracle engines
         run: |
           uv venv --python 3.12 oracle/.venv

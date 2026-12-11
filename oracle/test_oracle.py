@@ -1,7 +1,7 @@
 import unittest
 
-from compare import FIELDS, compare
-from known_issues import Expectation, Triage, fingerprint, triage, values
+from compare import FIELDS, compare, uses_tax_table
+from known_issues import Expectation, Triage, fingerprint, triage, unused_expectations, values
 from scenarios import normalize
 
 
@@ -71,6 +71,26 @@ class OracleTest(unittest.TestCase):
         field = next(f for f in result.fields if f.field == "agi")
         self.assertEqual(field.judgment, "oracles differ")
         self.assertEqual(triage(result, {}), Triage())
+
+    def test_unused_expectations(self):
+        expected = Expectation("schedule-c-not-on-return", fingerprint(self.scenario), "se_tax", {"se_tax": (0, 1400, 1400)})
+        expectations = {"used": expected, "fixed": expected, "missing": expected}
+        cases = {"used": Triage(known_issue="schedule-c-not-on-return"), "fixed": Triage()}
+        self.assertEqual(unused_expectations(expectations, cases), ["fixed", "missing"])
+
+    def test_tax_table_nets_short_term_loss_against_distributions(self):
+        # $150,000 of taxable income, $60,000 of it capital gain distributions.
+        s = normalize({"id": "t", "income": {"capGainDistributions": 60_000}})
+        self.assertTrue(uses_tax_table(s, 150_000))  # ordinary portion $90,000
+        # A $20,000 short-term loss offsets the distributions: the preferential
+        # part is $40,000, so the ordinary portion is $110,000 (no Tax Table).
+        s["income"]["shortTermGain"] = -20_000
+        self.assertFalse(uses_tax_table(s, 150_000))
+        # Qualified dividends are preferential whatever the capital losses.
+        s["income"]["qualifiedDividends"] = 20_000
+        self.assertTrue(uses_tax_table(s, 150_000))
+        self.assertTrue(uses_tax_table(normalize({"id": "t"}), 99_999))
+        self.assertFalse(uses_tax_table(normalize({"id": "t"}), 100_000))
 
 
 if __name__ == "__main__":

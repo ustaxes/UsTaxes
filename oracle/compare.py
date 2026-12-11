@@ -56,12 +56,12 @@ def uses_tax_table(scenario: dict[str, Any], taxable_income: float) -> bool:
     if taxable_income < 100_000:
         return True
     inc = scenario["income"]
-    preferential = max(
-        0,
-        inc["qualifiedDividends"]
-        + inc["capGainDistributions"]
-        + max(0, inc["longTermGain"] + min(0, inc["shortTermGain"])),
-    )
+    # Net capital gain (Schedule D: the smaller of lines 15 and 16, if both
+    # are gains): capital gain distributions are long-term, and a net
+    # short-term loss offsets them along with the other long-term gains.
+    long_term = inc["longTermGain"] + inc["capGainDistributions"]
+    net_capital_gain = max(0, long_term + min(0, inc["shortTermGain"]))
+    preferential = min(taxable_income, inc["qualifiedDividends"] + net_capital_gain)
     return preferential > 0 and taxable_income - preferential < 100_000
 
 

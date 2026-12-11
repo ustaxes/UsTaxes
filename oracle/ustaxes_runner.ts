@@ -25,21 +25,25 @@ import {
   PlanType1099
 } from 'ustaxes/core/data'
 import { isLeft } from 'ustaxes/core/util'
-import { create1040 as create2020 } from 'ustaxes/forms/Y2020/irsForms/Main'
-import { create1040 as create2021 } from 'ustaxes/forms/Y2021/irsForms/Main'
-import { create1040 as create2022 } from 'ustaxes/forms/Y2022/irsForms/Main'
-import { create1040 as create2023 } from 'ustaxes/forms/Y2023/irsForms/Main'
-import { create1040 as create2024 } from 'ustaxes/forms/Y2024/irsForms/Main'
-import { create1040 as create2025 } from 'ustaxes/forms/Y2025/irsForms/Main'
+type Create1040 = (info: Information, assets: []) => unknown
 
-// Each year's F1040 is its own class; the runner reads lines by name.
-const CREATE: Record<number, (info: Information) => unknown> = {
-  2020: (i) => create2020(i, []),
-  2021: (i) => create2021(i, []),
-  2022: (i) => create2022(i, []),
-  2023: (i) => create2023(i, []),
-  2024: (i) => create2024(i, []),
-  2025: (i) => create2025(i, [])
+// Each year's F1040 is its own class; the runner reads lines by name. Only
+// the requested year's forms are loaded, so a problem in another year's
+// modules cannot break this run.
+const MAIN_MODULES: Record<number, string> = {
+  2020: 'ustaxes/forms/Y2020/irsForms/Main',
+  2021: 'ustaxes/forms/Y2021/irsForms/Main',
+  2022: 'ustaxes/forms/Y2022/irsForms/Main',
+  2023: 'ustaxes/forms/Y2023/irsForms/Main',
+  2024: 'ustaxes/forms/Y2024/irsForms/Main',
+  2025: 'ustaxes/forms/Y2025/irsForms/Main'
+}
+
+const loadCreate1040 = (year: number): ((info: Information) => unknown) => {
+  // Resolved through tsconfig-paths at run time (see oracle/engines.py).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const mod = require(MAIN_MODULES[year]) as { create1040: Create1040 }
+  return (info) => mod.create1040(info, [])
 }
 
 // Mirrors the scenario format documented in oracle/scenarios.py.
@@ -110,7 +114,10 @@ const w2 = (role: PersonRole.PRIMARY | PersonRole.SPOUSE, wages: number) => {
   return w
 }
 
+// Cost basis for the synthetic 1099-B. Raised for losses above it so that
+// proceeds (basis + gain) are never negative, as on a real 1099-B.
 const BASIS = 100000
+const basisFor = (gain: number): number => Math.max(BASIS, -gain)
 
 export const toInformation = (s: Scenario): Information => {
   const inc = s.income
@@ -150,10 +157,17 @@ export const toInformation = (s: Scenario): Information => {
       personRole: P,
       form: {
         shortTermProceeds:
-          inc.shortTermGain === 0 ? 0 : BASIS + inc.shortTermGain,
-        shortTermCostBasis: inc.shortTermGain === 0 ? 0 : BASIS,
-        longTermProceeds: inc.longTermGain === 0 ? 0 : BASIS + inc.longTermGain,
-        longTermCostBasis: inc.longTermGain === 0 ? 0 : BASIS
+          inc.shortTermGain === 0
+            ? 0
+            : basisFor(inc.shortTermGain) + inc.shortTermGain,
+        shortTermCostBasis:
+          inc.shortTermGain === 0 ? 0 : basisFor(inc.shortTermGain),
+        longTermProceeds:
+          inc.longTermGain === 0
+            ? 0
+            : basisFor(inc.longTermGain) + inc.longTermGain,
+        longTermCostBasis:
+          inc.longTermGain === 0 ? 0 : basisFor(inc.longTermGain)
       }
     })
   }
@@ -298,10 +312,11 @@ const optionalLine = (obj: unknown, name: string): number => {
   return typeof fn === 'function' ? line(obj, name) : 0
 }
 
-const run = (s: Scenario): Record<string, number | string> => {
-  const result = CREATE[TAX_YEAR](toInformation(s)) as Parameters<
-    typeof isLeft
-  >[0]
+const run = (
+  create1040: (info: Information) => unknown,
+  s: Scenario
+): Record<string, number | string> => {
+  const result = create1040(toInformation(s)) as Parameters<typeof isLeft>[0]
   if (isLeft(result)) {
     return { error: `validation: ${String(result.left)}` }
   }
@@ -343,16 +358,17 @@ const main = () => {
   // Form classes log noisy warnings; keep stdout/stderr for real problems.
   console.warn = () => undefined
   const input = JSON.parse(readFileSync(inPath, 'utf8')) as RunnerInput
-  if (!(input.year in CREATE)) {
+  if (!(input.year in MAIN_MODULES)) {
     console.error(`No UsTaxes forms for ${input.year}`)
     process.exit(1)
   }
   TAX_YEAR = input.year
   SS_WAGE_BASE = input.ssWageBase
+  const create1040 = loadCreate1040(input.year)
   const out: Record<string, unknown> = {}
   for (const s of input.scenarios) {
     try {
-      out[s.id] = run(s)
+      out[s.id] = run(create1040, s)
     } catch (e) {
       out[s.id] = { error: `exception: ${(e as Error).message}` }
     }
@@ -360,4 +376,5 @@ const main = () => {
   writeFileSync(outPath, JSON.stringify(out, null, 1))
 }
 
-main()
+// Run only as a script, so toInformation can be imported without side effects.
+if (require.main === module) main()

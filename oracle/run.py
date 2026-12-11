@@ -11,13 +11,14 @@ ignored. Other mismatches on the same return still fail. A few returns
 per unexpected field are shrunk to a smaller example.
 
 Exit status: 1 if any return is unexplained (or, with --strict, if a known
-issue matched nothing and may be fixed), else 0.
+issue or a recorded expectation matched nothing and may be fixed), else 0.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -32,7 +33,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare import FIELDS, ScenarioResult, compare  # noqa: E402
 from corpus import YEARS, corpus_path, load  # noqa: E402
 from engines import REPO_ROOT, run_policyengine, run_taxcalc, run_ustaxes  # noqa: E402
-from known_issues import KNOWN_ISSUES, Expectation, KnownIssue, Triage, load_expectations, triage  # noqa: E402
+from known_issues import (  # noqa: E402
+    KNOWN_ISSUES,
+    Expectation,
+    KnownIssue,
+    Triage,
+    load_expectations,
+    triage,
+    unused_expectations,
+)
 from scenarios import Scenario, normalize, random_scenarios, shrink_candidates  # noqa: E402
 
 ORDER = ["ERROR"] + FIELDS
@@ -49,6 +58,8 @@ class Config:
 class YearRun:
     year: int
     source: str
+    from_corpus: bool
+    expectations: dict[str, Expectation]
     results: dict[str, ScenarioResult]
     cases: dict[str, Triage] = field(default_factory=dict)
     known: dict[str, list[ScenarioResult]] = field(default_factory=lambda: defaultdict(list))
@@ -62,6 +73,10 @@ class YearRun:
     def stale(self) -> list[KnownIssue]:
         matched = {case.known_issue for case in self.cases.values()}
         return [i for i in KNOWN_ISSUES if self.year in i.years and i.id not in matched]
+
+    def unused(self) -> list[str]:
+        """Expectations no return used. Only meaningful on the full corpus."""
+        return unused_expectations(self.expectations, self.cases) if self.from_corpus else []
 
 
 def evaluate(cfg: Config, year: int, scenarios: list[Scenario], tag: str) -> dict[str, ScenarioResult]:
@@ -106,9 +121,9 @@ def shrink(
     return [(root, r) for root, r in current.values() if root is not None]
 
 
-def run_year(cfg: Config, year: int, scenarios: list[Scenario], source: str) -> YearRun:
+def run_year(cfg: Config, year: int, scenarios: list[Scenario], source: str, from_corpus: bool) -> YearRun:
     expectations = load_expectations(year)
-    yr = YearRun(year, source, evaluate(cfg, year, scenarios, "main"))
+    yr = YearRun(year, source, from_corpus, expectations, evaluate(cfg, year, scenarios, "main"))
     by_root: dict[str, list[ScenarioResult]] = defaultdict(list)
     for sid, r in yr.results.items():
         case = triage(r, expectations)
@@ -143,9 +158,18 @@ def _node_version() -> str:
         return "unknown"
 
 
+def _branch(cfg: Config) -> str:
+    # GitHub Actions checks out pull requests detached; it names the branch
+    # in GITHUB_HEAD_REF. That only describes this repo, not --ustaxes-root.
+    pr_branch = os.environ.get("GITHUB_HEAD_REF")
+    if pr_branch and cfg.root == REPO_ROOT.resolve():
+        return pr_branch
+    return _git(cfg.root, "rev-parse", "--abbrev-ref", "HEAD")
+
+
 def versions(cfg: Config) -> dict[str, str]:
     return {
-        "UsTaxes": f"{_git(cfg.root, 'rev-parse', '--abbrev-ref', 'HEAD')} @ {_git(cfg.root, 'log', '-1', '--format=%h %s')}",
+        "UsTaxes": f"{_branch(cfg)} @ {_git(cfg.root, 'log', '-1', '--format=%h %s')}",
         "policyengine-us": version("policyengine-us"),
         "taxcalc": version("taxcalc"),
         "python": platform.python_version(),
@@ -204,6 +228,16 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
             if yr.year in issue.years:
                 flag = " ⚠ matched nothing — fixed?" if issue.id in stale else ""
                 lines.append(f"| `{issue.id}`{flag} | {yr.year} | {n} | {issue.summary} | {issue.tracking} |")
+    for yr in runs:
+        unused = yr.unused()
+        if unused:
+            lines += [
+                "",
+                f"⚠ {len(unused)} recorded {yr.year} expectation(s) matched nothing — fixed? "
+                f"Remove them from `oracle/expectations/y{yr.year}.json`:",
+                "",
+            ]
+            lines += [f"- `{sid}` ({yr.expectations[sid].issue})" for sid in unused]
 
     lines += ["", "## Unjudged fields", "", "| Year | Field | Oracles differ | No second comparable oracle |", "|---|---|---:|---:|"]
     for yr in runs:
@@ -262,7 +296,11 @@ def main() -> None:
     ap.add_argument("--random", type=int, metavar="N", help="use N fresh random returns instead of the corpus")
     ap.add_argument("--seed", type=int, default=1, help="seed for --random")
     ap.add_argument("--examples", type=int, default=3, help="unexplained returns to shrink per field (0 = skip)")
-    ap.add_argument("--strict", action="store_true", help="on the checked-in corpus, also fail when a known issue matched nothing")
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="on the checked-in corpus, also fail when a known issue or expectation matched nothing",
+    )
     ap.add_argument(
         "--ustaxes-root",
         type=Path,
@@ -284,9 +322,11 @@ def main() -> None:
             if not args.random:
                 ap.error(f"no corpus for {year}; pass --random N")
             scenarios, source = random_scenarios(args.random, args.seed, year), f"random seed {args.seed}"
+            from_corpus = False
         else:
             scenarios, source = load(year), str(corpus_path(year).relative_to(REPO_ROOT))
-        yr = run_year(cfg, year, scenarios, source)
+            from_corpus = True
+        yr = run_year(cfg, year, scenarios, source, from_corpus)
         write_raw(cfg, yr)
         runs.append(yr)
 
@@ -295,13 +335,18 @@ def main() -> None:
 
     unexplained = sum(len(yr.unexplained) for yr in runs)
     stale = [(yr.year, i.id) for yr in runs for i in yr.stale()]
+    unused = [(yr.year, sid) for yr in runs for sid in yr.unused()]
     print(f"wrote {report}")
-    print(f"unexplained: {unexplained}" + (f"; known issues that matched nothing: {stale}" if stale else ""))
+    print(
+        f"unexplained: {unexplained}"
+        + (f"; known issues that matched nothing: {stale}" if stale else "")
+        + (f"; unused expectations: {len(unused)}" if unused else "")
+    )
     failed: Optional[str] = None
     if unexplained:
         failed = "unexplained disagreements"
-    elif args.strict and stale:
-        failed = "known issues that may be fixed"
+    elif args.strict and (stale or unused):
+        failed = "known issues or expectations that may be fixed"
     if failed:
         print(f"FAIL: {failed}", file=sys.stderr)
         sys.exit(1)
