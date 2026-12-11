@@ -23,7 +23,10 @@ import type {
   HealthSavingsAccountDateString,
   InformationDateString,
   Credit,
-  EditCreditAction
+  EditCreditAction,
+  Form1095A,
+  EditForm1095AAction,
+  PremiumTaxCreditInfo
 } from 'ustaxes/core/data'
 
 import type {
@@ -94,7 +97,11 @@ export enum ActionName {
   REMOVE_SCHEDULE_K1_F1065 = 'SCHEDULE_K1_F1065/REMOVE',
   ADD_CREDIT = 'CREDIT/ADD',
   EDIT_CREDIT = 'CREDIT/EDIT',
-  REMOVE_CREDIT = 'CREDIT/REMOVE'
+  REMOVE_CREDIT = 'CREDIT/REMOVE',
+  ADD_1095A = 'F1095A/ADD',
+  EDIT_1095A = 'F1095A/EDIT',
+  REMOVE_1095A = 'F1095A/REMOVE',
+  SET_PREMIUM_TAX_CREDIT_INFO = 'PREMIUM_TAX_CREDIT/SET'
 }
 
 interface Save<T, R> {
@@ -179,6 +186,13 @@ type RemoveScheduleK1Form1065 = Save<
 type AddCredit = Save<typeof ActionName.ADD_CREDIT, Credit>
 type EditCredit = Save<typeof ActionName.EDIT_CREDIT, EditCreditAction>
 type RemoveCredit = Save<typeof ActionName.REMOVE_CREDIT, number>
+type Add1095A = Save<typeof ActionName.ADD_1095A, Form1095A>
+type Edit1095A = Save<typeof ActionName.EDIT_1095A, EditForm1095AAction>
+type Remove1095A = Save<typeof ActionName.REMOVE_1095A, number>
+type SetPremiumTaxCreditInfo = Save<
+  typeof ActionName.SET_PREMIUM_TAX_CREDIT_INFO,
+  PremiumTaxCreditInfo
+>
 
 export type Actions =
   | SaveRefundInfo
@@ -230,6 +244,10 @@ export type Actions =
   | AddCredit
   | EditCredit
   | RemoveCredit
+  | Add1095A
+  | Edit1095A
+  | Remove1095A
+  | SetPremiumTaxCreditInfo
 
 export type SignalAction = (year: TaxYear) => Actions
 export type ActionCreator<A> = (formData: A) => SignalAction
@@ -523,3 +541,24 @@ export const removeCredit: ActionCreator<number> = makeActionCreator(
   ActionName.REMOVE_CREDIT,
   indexValidator
 )
+
+export const add1095A: ActionCreator<Form1095A> = makeActionCreator(
+  ActionName.ADD_1095A,
+  validators.form1095A
+)
+
+export const edit1095A: ActionCreator<EditForm1095AAction> = makeActionCreator(
+  ActionName.EDIT_1095A,
+  validators.editForm1095AAction
+)
+
+export const remove1095A: ActionCreator<number> = makeActionCreator(
+  ActionName.REMOVE_1095A,
+  indexValidator
+)
+
+export const setPremiumTaxCreditInfo: ActionCreator<PremiumTaxCreditInfo> =
+  makeActionCreator(
+    ActionName.SET_PREMIUM_TAX_CREDIT_INFO,
+    validators.premiumTaxCreditInfo
+  )

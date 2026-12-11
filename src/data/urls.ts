@@ -18,7 +18,8 @@ const Urls = {
     partnershipIncome: '/income/partnershipincome'
   },
   payments: {
-    estimatedTaxes: '/payments/estimatedtaxes'
+    estimatedTaxes: '/payments/estimatedtaxes',
+    marketplace1095A: '/payments/marketplace1095a'
   },
   savingsAccounts: {
     healthSavingsAccounts: '/savingsaccounts/hsa',
