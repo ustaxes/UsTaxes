@@ -56,7 +56,7 @@ export default function CreatePDF(): ReactElement {
         updateIrsForms(f1040Forms)
       })
     }
-  }, [info])
+  }, [assets, info, year])
 
   const lastName = info.taxPayer.primaryPerson?.lastName
   const residency: State | undefined = info.stateResidencies[0]?.state
