@@ -36,15 +36,11 @@ export default class SocialSecurityBenefitsWorksheet extends Worksheet {
   l4 = (): number | undefined => this.f1040.l2a()
   // Combine lines 2, 3, and 4
   l5 = (): number => sumFields([this.l2(), this.l3(), this.l4()])
-  /* Enter the total of the amounts from Form 1040 or 1040-SR, line 10b, 
-      Schedule 1, lines 10 through 19, 
-      plus any write-in adjustments you entered on the dotted line next to Schedule 1, line 22
+  /* Enter the total of the amounts from Schedule 1, lines 11 through 20, and 23 and 25
+      (Schedule 1 line 10 income is already in line 3 through Form 1040 line 8)
    */
   l6 = (): number =>
     sumFields([
-      // TODO: figure out the Y2022 line
-      //this.f1040.l12b(),
-      this.f1040.schedule1.l10(),
       this.f1040.schedule1.l11(),
       this.f1040.schedule1.l12(),
       this.f1040.schedule1.l13(),
@@ -54,7 +50,9 @@ export default class SocialSecurityBenefitsWorksheet extends Worksheet {
       this.f1040.schedule1.l17(),
       this.f1040.schedule1.l18(),
       this.f1040.schedule1.l19a(),
-      this.f1040.schedule1.l20()
+      this.f1040.schedule1.l20(),
+      this.f1040.schedule1.l23(),
+      this.f1040.schedule1.l25()
     ])
 
   /* Line 7: Is the amount on line 6 less than the amount on line 5?
