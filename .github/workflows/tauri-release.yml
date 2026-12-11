@@ -69,6 +69,23 @@ jobs:
             copyFileSync(path, join('release-installers', basename(path)), constants.COPYFILE_EXCL);
           }
           NODE
+      - name: Generate installer checksums
+        shell: bash
+        run: |
+          node <<'NODE'
+          const { createHash } = require('node:crypto');
+          const { readdirSync, readFileSync, writeFileSync } = require('node:fs');
+          const { join } = require('node:path');
+          const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux';
+          const dir = 'release-installers';
+          const files = readdirSync(dir).filter((name) => name !== `checksums-${platform}.txt`).sort();
+          if (files.length === 0) throw new Error('No installers found to checksum');
+          const lines = files.map((name) => {
+            const hash = createHash('sha256').update(readFileSync(join(dir, name))).digest('hex');
+            return `${hash}  ${name}`;
+          });
+          writeFileSync(join(dir, `checksums-${platform}.txt`), `${lines.join('\n')}\n`);
+          NODE
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: installers-${{ matrix.platform }}
