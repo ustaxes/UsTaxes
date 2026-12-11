@@ -21,12 +21,15 @@ import { Work } from '@material-ui/icons'
 import type { TaxesState } from 'ustaxes/redux'
 import { addIRA, editIRA, removeIRA } from 'ustaxes/redux/actions'
 import { intentionallyFloat } from 'ustaxes/core/util'
+import { useSelector } from 'react-redux'
+import type { YearsTaxesState } from 'ustaxes/redux'
 
 interface IraUserInput {
   payer: string
   personRole: PersonRole.PRIMARY | PersonRole.SPOUSE
   // fields about distributions from form 1099-R
   grossDistribution?: string // 1099-R box 1
+  saversCreditExcludedDistribution?: string
   taxableAmount?: string // 1099-R box 2a
   taxableAmountNotDetermined?: boolean // 1099-R box 2b
   totalDistribution?: boolean // 1099-R box 2b
@@ -46,6 +49,7 @@ const blankUserInput: IraUserInput = {
   payer: '',
   personRole: PersonRole.PRIMARY,
   grossDistribution: '',
+  saversCreditExcludedDistribution: '',
   taxableAmount: '',
   taxableAmountNotDetermined: false,
   totalDistribution: false,
@@ -69,6 +73,9 @@ const toIra = (formData: IraUserInput): Ira => ({
   payer: formData.payer,
   personRole: formData.personRole,
   grossDistribution: Number(formData.grossDistribution),
+  saversCreditExcludedDistribution: formData.saversCreditExcludedDistribution
+    ? Number(formData.saversCreditExcludedDistribution)
+    : undefined,
   taxableAmount: Number(formData.taxableAmount),
   taxableAmountNotDetermined: formData.taxableAmountNotDetermined ?? false,
   totalDistribution: formData.totalDistribution ?? false,
@@ -89,6 +96,8 @@ const toIraUserInput = (data: Ira): IraUserInput => ({
   ...data,
 
   grossDistribution: data.grossDistribution.toString(),
+  saversCreditExcludedDistribution:
+    data.saversCreditExcludedDistribution?.toString() ?? '',
   taxableAmount: data.taxableAmount.toString(),
   federalIncomeTaxWithheld: data.federalIncomeTaxWithheld.toString(),
   // fields about contributions from form 5498
@@ -102,6 +111,7 @@ const toIraUserInput = (data: Ira): IraUserInput => ({
 })
 
 export default function IRA(): ReactElement {
+  const activeYear = useSelector((state: YearsTaxesState) => state.activeYear)
   const defaultValues = blankUserInput
   const ira = useYearSelector(
     (state: TaxesState) => state.information.individualRetirementArrangements
@@ -266,6 +276,28 @@ export default function IRA(): ReactElement {
           required={false}
           sizes={{ xs: 12, lg: 6 }}
         />
+        {activeYear === 'Y2025' && (
+          <Grid item xs={12}>
+            <LabeledInput<IraUserInput>
+              name="saversCreditExcludedDistribution"
+              label="Amount excluded from the Saver’s Credit calculation"
+              required={false}
+              useGrid={false}
+              patternConfig={Patterns.currency}
+              rules={{
+                validate: (amount, values) =>
+                  !amount ||
+                  Number(amount) <= Number(values.grossDistribution || 0) ||
+                  'Enter no more than the total distribution in box 1'
+              }}
+            />
+            <p>
+              For Form 8880 line 4, enter only the part of this distribution
+              that qualifies for an exclusion, such as a tax-free rollover. Do
+              not copy unrelated rollover contributions from Form 5498.
+            </p>
+          </Grid>
+        )}
         <LabeledCheckbox
           name="taxableAmountNotDetermined"
           label="Check if the payer was unable to determine the taxable amount"
