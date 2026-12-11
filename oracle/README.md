@@ -18,13 +18,17 @@ hash of its normalized input, the anchor (first differing field), and the
 exact rounded `[UsTaxes, PolicyEngine, Tax-Calculator]` values for each
 mismatching field. A waiver applies only while the same input and anchor
 still reproduce. Any new or changed mismatch, including one later on the
-same return, fails CI. `known_issues.py` contains the issue descriptions and
-tracking links.
+same return, makes `run.py` exit 1. `known_issues.py` contains the issue
+descriptions and tracking links.
+
+The `Oracle` workflow is advisory, not a required check: when the corpus
+run fails, the job still passes but shows a warning, puts the report in its
+job summary and uploads it as the `oracle-report` artifact.
 
 When fixing a known issue, remove its obsolete entries or fields rather than
 regenerating the file from a failing run. Once no entries refer to that issue,
 remove it from `known_issues.py` too. Add new expectations only for an
-independently confirmed issue, not just to turn CI green. Fresh `--random`
+independently confirmed issue, not just to silence the warning. Fresh `--random`
 inputs have no waivers unless they exactly match a recorded corpus case.
 
 ## Setup

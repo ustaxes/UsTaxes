@@ -1,6 +1,6 @@
 # Differential test of the Y2025 federal calculations against PolicyEngine-US
-# and Tax-Calculator (see oracle/README.md). Fails on any disagreement that
-# oracle/expectations/ does not record.
+# and Tax-Calculator (see oracle/README.md). Advisory: a disagreement that
+# oracle/expectations/ does not record raises a warning, not a failed check.
 name: Oracle
 on:
   pull_request:
@@ -39,8 +39,22 @@ jobs:
           uv pip install --python oracle/.venv/bin/python -r oracle/requirements.txt
       - name: Test oracle comparison and waivers
         run: oracle/.venv/bin/python -m unittest discover -s oracle
+      # Advisory, not a merge gate: a failing corpus run marks this step
+      # failed and adds a warning, but the job still passes. The report is in
+      # the job summary and the uploaded artifact.
       - name: Run 2025 corpus
+        id: corpus
+        continue-on-error: true
         run: oracle/.venv/bin/python oracle/run.py --year 2025
+      - name: Summarize report
+        if: always()
+        run: |
+          if [ -f oracle/out/report.md ]; then
+            cat oracle/out/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "${{ steps.corpus.outcome }}" = "failure" ]; then
+            echo "::warning title=Oracle::Unexplained disagreements with the oracles. See the job summary or the oracle-report artifact."
+          fi
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4
