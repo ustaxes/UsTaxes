@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Helmet } from 'react-helmet'
-import { useForm, FormProvider } from 'react-hook-form'
+import { useForm, useWatch, FormProvider } from 'react-hook-form'
 import type { TaxesState } from 'ustaxes/redux'
 import { useSelector, useDispatch } from 'ustaxes/redux'
 import {
@@ -48,6 +48,7 @@ interface ScheduleK1Form1065UserInput {
   selfEmploymentEarningsC: string
   distributionsCodeAAmount: string
   section199AQBI: string
+  priorYearUnallowedLoss: string
 }
 
 const blankUserInput: ScheduleK1Form1065UserInput = {
@@ -65,7 +66,8 @@ const blankUserInput: ScheduleK1Form1065UserInput = {
   selfEmploymentEarningsB: '',
   selfEmploymentEarningsC: '',
   distributionsCodeAAmount: '',
-  section199AQBI: ''
+  section199AQBI: '',
+  priorYearUnallowedLoss: ''
 }
 
 const toUserInput = (k1: ScheduleK1Form1065): ScheduleK1Form1065UserInput => ({
@@ -84,7 +86,8 @@ const toUserInput = (k1: ScheduleK1Form1065): ScheduleK1Form1065UserInput => ({
   selfEmploymentEarningsB: k1.selfEmploymentEarningsB.toString(),
   selfEmploymentEarningsC: k1.selfEmploymentEarningsC.toString(),
   distributionsCodeAAmount: k1.distributionsCodeAAmount.toString(),
-  section199AQBI: k1.section199AQBI.toString()
+  section199AQBI: k1.section199AQBI.toString(),
+  priorYearUnallowedLoss: k1.priorYearUnallowedLoss?.toString() ?? ''
 })
 
 const toScheduleK1Form1065 = (
@@ -105,7 +108,8 @@ const toScheduleK1Form1065 = (
     selfEmploymentEarningsB,
     selfEmploymentEarningsC,
     distributionsCodeAAmount,
-    section199AQBI
+    section199AQBI,
+    priorYearUnallowedLoss
   } = input
   if (partnershipName === '') {
     return undefined
@@ -125,7 +129,11 @@ const toScheduleK1Form1065 = (
     selfEmploymentEarningsB: Number(selfEmploymentEarningsB),
     selfEmploymentEarningsC: Number(selfEmploymentEarningsC),
     distributionsCodeAAmount: Number(distributionsCodeAAmount),
-    section199AQBI: Number(section199AQBI)
+    section199AQBI: Number(section199AQBI),
+    priorYearUnallowedLoss:
+      isPassive && Number(priorYearUnallowedLoss) > 0
+        ? Number(priorYearUnallowedLoss)
+        : undefined
   }
 }
 
@@ -153,7 +161,8 @@ export const PartnershipIncome = (): ReactElement => {
   const defaultValues = blankUserInput
 
   const methods = useForm<ScheduleK1Form1065UserInput>({ defaultValues })
-  const { handleSubmit } = methods
+  const { handleSubmit, control } = methods
+  const isPassive = useWatch({ control, name: 'isPassive' })
   const dispatch = useDispatch()
 
   const { onAdvance, navButtons } = usePager()
@@ -260,6 +269,14 @@ export const PartnershipIncome = (): ReactElement => {
           patternConfig={Patterns.currency}
           name="section199AQBI"
         />
+        {isPassive && (
+          <LabeledInput
+            label="Prior-year unallowed passive loss (last year's Form 8582)"
+            patternConfig={Patterns.currency}
+            name="priorYearUnallowedLoss"
+            required={false}
+          />
+        )}
         <GenericLabeledDropdown
           dropDownData={people}
           label="Employee"

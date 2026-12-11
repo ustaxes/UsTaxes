@@ -63,7 +63,7 @@ import F4137 from './F4137'
 import F8919 from './F8919'
 import F5329 from './F5329'
 import type F8853 from './F8853'
-import type F8582 from './F8582'
+import F8582 from './F8582'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 import { text, checkbox } from 'ustaxes/core/pdfFiller'
 import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
@@ -142,6 +142,9 @@ export default class F1040 extends F1040Base {
     this.scheduleB = new ScheduleB(this)
     this.scheduleD = new ScheduleD(this)
     this.scheduleE = new ScheduleE(this)
+    if (this.scheduleE.hasPassiveLosses()) {
+      this.f8582 = new F8582(this)
+    }
     this.scheduleEIC = new ScheduleEIC(this)
     this.scheduleSE = new ScheduleSE(this, PersonRole.PRIMARY)
     if (this.info.taxPayer.filingStatus === FilingStatus.MFJ) {

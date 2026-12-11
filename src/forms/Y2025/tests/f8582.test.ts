@@ -1,0 +1,323 @@
+import * as fc from 'fast-check'
+import type {
+  IncomeW2,
+  Information,
+  Property,
+  ScheduleK1Form1065
+} from 'ustaxes/core/data'
+import { FilingStatus, PersonRole } from 'ustaxes/core/data'
+import { blankState } from 'ustaxes/redux/reducer'
+import F1040 from '../irsForms/F1040'
+import { testKit, commonTests } from '.'
+
+const w2 = (income: number): IncomeW2 => ({
+  employer: { EIN: '111111111', employerName: 'employer' },
+  personRole: PersonRole.PRIMARY,
+  occupation: 'occupation',
+  state: 'AL',
+  income,
+  medicareIncome: income,
+  fedWithholding: 0,
+  ssWages: income,
+  ssWithholding: Math.round(income * 0.062),
+  medicareWithholding: Math.round(income * 0.0145),
+  stateWages: income,
+  stateWithholding: 0
+})
+
+// A rental with no personal use: Schedule E line 21 is rent minus expenses.
+const rental = (
+  name: string,
+  rentReceived: number,
+  expenses: number,
+  priorYearUnallowedLoss?: number
+): Property => ({
+  address: { address: name, city: 'city', state: 'AL', zip: '35004' },
+  rentalDays: 365,
+  personalUseDays: 0,
+  rentReceived,
+  propertyType: 'singleFamily',
+  qualifiedJointVenture: false,
+  expenses: { repairs: expenses },
+  priorYearUnallowedLoss
+})
+
+const k1 = (
+  name: string,
+  ordinaryBusinessIncome: number,
+  isPassive = true,
+  priorYearUnallowedLoss?: number
+): ScheduleK1Form1065 => ({
+  personRole: PersonRole.PRIMARY,
+  partnershipName: name,
+  partnershipEin: '999999999',
+  partnerOrSCorp: 'P',
+  isForeign: false,
+  isPassive,
+  ordinaryBusinessIncome,
+  interestIncome: 0,
+  guaranteedPaymentsForServices: 0,
+  guaranteedPaymentsForCapital: 0,
+  selfEmploymentEarningsA: 0,
+  selfEmploymentEarningsB: 0,
+  selfEmploymentEarningsC: 0,
+  distributionsCodeAAmount: 0,
+  section199AQBI: 0,
+  priorYearUnallowedLoss
+})
+
+const makeReturn = (
+  wages: number,
+  realEstate: Property[],
+  scheduleK1Form1065s: ScheduleK1Form1065[] = [],
+  extra: Partial<Information> = {},
+  filingStatus: FilingStatus = FilingStatus.S
+): F1040 =>
+  new F1040(
+    {
+      ...blankState,
+      w2s: [w2(wages)],
+      realEstate,
+      scheduleK1Form1065s,
+      ...extra,
+      taxPayer: {
+        filingStatus,
+        primaryPerson: {
+          address: { address: '1 Main St', city: 'city', state: 'AL' },
+          firstName: 'Test',
+          lastName: 'Payer',
+          isTaxpayerDependent: false,
+          isBlind: false,
+          ssid: '111111111',
+          role: PersonRole.PRIMARY,
+          dateOfBirth: new Date('1985-06-01')
+        },
+        dependents: []
+      }
+    },
+    []
+  )
+
+// 2025 Form 8582 and its instructions: Parts I-III and VI-VIII.
+describe('Form 8582 passive activity loss limitations (2025)', () => {
+  it('is not constructed without passive losses', () => {
+    const f1040 = makeReturn(
+      60000,
+      [rental('Gain', 12000, 2000)],
+      [k1('P', 5000)]
+    )
+    expect(f1040.f8582).toBeUndefined()
+    expect(f1040.scheduleE.l26()).toBe(10000)
+    expect(f1040.scheduleE.l29bg()).toBe(0)
+  })
+
+  it('allows a rental loss under the $25,000 allowance in full', () => {
+    const f1040 = makeReturn(60000, [rental('A', 5000, 15000)])
+    const f8582 = f1040.f8582
+    expect(f8582).toBeDefined()
+    expect(f8582?.l1b()).toBe(-10000)
+    expect(f8582?.l3()).toBe(-10000)
+    expect(f8582?.l4()).toBe(10000)
+    expect(f8582?.l6()).toBe(60000)
+    expect(f8582?.l8()).toBe(25000)
+    expect(f8582?.l9()).toBe(10000)
+    expect(f8582?.l11()).toBe(10000)
+    expect(f1040.scheduleE.l22()).toEqual([-10000, undefined, undefined])
+    expect(f1040.scheduleE.l26()).toBe(-10000)
+    expect(f1040.l11b()).toBe(50000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([])
+    // Exception under Who Must File: no prior-year losses, loss of $25,000
+    // or less, and MAGI of $100,000 or less.
+    expect(f8582?.isNeeded()).toBe(false)
+  })
+
+  it('limits a rental loss to $25,000 and carries the rest forward', () => {
+    const f1040 = makeReturn(60000, [rental('A', 10000, 50000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l4()).toBe(40000)
+    expect(f8582?.l9()).toBe(25000)
+    expect(f1040.scheduleE.l22()).toEqual([-25000, undefined, undefined])
+    expect(f1040.scheduleE.l25()).toBe(-25000)
+    expect(f1040.l11b()).toBe(35000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'A', amount: 15000 }
+    ])
+    expect(f8582?.isNeeded()).toBe(true)
+  })
+
+  it('phases out the allowance using MAGI figured without the loss', () => {
+    // MAGI is $130,000: line 7 is $20,000 and line 8 is $10,000.
+    const f1040 = makeReturn(130000, [rental('A', 0, 20000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l6()).toBe(130000)
+    expect(f8582?.l7()).toBe(20000)
+    expect(f8582?.l8()).toBe(10000)
+    expect(f8582?.l9()).toBe(10000)
+    expect(f1040.l11b()).toBe(120000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'A', amount: 10000 }
+    ])
+  })
+
+  // Pub. 925 (2025), Special $25,000 allowance, first example.
+  it('allows passive income, then the special allowance', () => {
+    const f1040 = makeReturn(70000, [rental('A', 0, 26000)], [k1('LP', 15000)])
+    const f8582 = f1040.f8582
+    // MAGI leaves out passive income and losses from Form 8582.
+    expect(f8582?.l6()).toBe(70000)
+    expect(f8582?.l3()).toBe(-11000)
+    expect(f8582?.l9()).toBe(11000)
+    expect(f8582?.l11()).toBe(26000)
+    expect(f1040.scheduleE.l22()).toEqual([-26000, undefined, undefined])
+    expect(f1040.l11b()).toBe(70000 + 15000 - 26000)
+  })
+
+  // Pub. 925 (2025), Modified adjusted gross income example.
+  it('matches the Pub. 925 phaseout example', () => {
+    const f1040 = makeReturn(120000, [rental('A', 0, 31000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l6()).toBe(120000)
+    expect(f8582?.l9()).toBe(15000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'A', amount: 16000 }
+    ])
+  })
+
+  it('allows no special allowance once MAGI reaches $150,000', () => {
+    const f1040 = makeReturn(150000, [rental('A', 0, 20000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l6()).toBe(150000)
+    expect(f8582?.l7()).toBeUndefined()
+    expect(f8582?.l9()).toBe(0)
+    expect(f1040.scheduleE.l22()).toEqual([undefined, undefined, undefined])
+    expect(f1040.l11b()).toBe(150000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'A', amount: 20000 }
+    ])
+  })
+
+  it('adds the IRA deduction back to MAGI', () => {
+    // AGI before the rental loss is $114,000, but MAGI is $120,000.
+    const f1040 = makeReturn(120000, [rental('A', 0, 30000)], [], {
+      otherIncome: { iraDeduction: 6000 }
+    })
+    const f8582 = f1040.f8582
+    expect(f8582?.l6()).toBe(120000)
+    expect(f8582?.l9()).toBe(15000)
+    expect(f1040.l11b()).toBe(120000 - 6000 - 15000)
+  })
+
+  it('does not allow a passive K-1 loss without passive income', () => {
+    const f1040 = makeReturn(80000, [], [k1('Loss', -8000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l2b()).toBe(-8000)
+    expect(f8582?.partIIApplies()).toBe(false)
+    expect(f8582?.l11()).toBe(0)
+    expect(f1040.scheduleE.l29bg()).toBe(0)
+    expect(f1040.scheduleE.l32()).toBe(0)
+    expect(f1040.l11b()).toBe(80000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'Loss', amount: 8000 }
+    ])
+  })
+
+  it('allows a passive K-1 loss up to passive income', () => {
+    const f1040 = makeReturn(
+      80000,
+      [],
+      [k1('Gain', 5000), k1('Loss', -8000), k1('Active', -2000, false)]
+    )
+    expect(f1040.scheduleE.passiveLossAllowed()).toEqual([0, -5000, 0])
+    expect(f1040.scheduleE.k1Columns(1)).toEqual([-5000, 0, 0, 0, 0])
+    expect(f1040.scheduleE.l29ah()).toBe(5000)
+    expect(f1040.scheduleE.l29bg()).toBe(-5000)
+    // Nonpassive losses aren't limited by Form 8582.
+    expect(f1040.scheduleE.l29bi()).toBe(-2000)
+    expect(f1040.scheduleE.l32()).toBe(-2000)
+    expect(f1040.f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'Loss', amount: 3000 }
+    ])
+  })
+
+  it('allows a prior-year rental loss when line 3 is not a loss', () => {
+    const f1040 = makeReturn(60000, [rental('A', 10000, 4000, 4000)])
+    const f8582 = f1040.f8582
+    expect(f8582).toBeDefined()
+    expect(f8582?.l1a()).toBe(6000)
+    expect(f8582?.l1c()).toBe(-4000)
+    expect(f8582?.l3()).toBe(2000)
+    expect(f1040.scheduleE.l21()).toEqual([6000, 0, 0])
+    expect(f1040.scheduleE.l22()).toEqual([-4000, undefined, undefined])
+    expect(f1040.scheduleE.l26()).toBe(2000)
+    // Prior-year unallowed losses mean the form must be filed.
+    expect(f8582?.isNeeded()).toBe(true)
+  })
+
+  it('carries forward the part of a prior-year K-1 loss not allowed', () => {
+    const f1040 = makeReturn(60000, [], [k1('P', 3000, true, 10000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l3()).toBe(-7000)
+    expect(f1040.scheduleE.k1Columns(0)).toEqual([-3000, 3000, 0, 0, 0])
+    expect(f1040.scheduleE.l30()).toBe(3000)
+    expect(f1040.scheduleE.l31()).toBe(-3000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'P', amount: 7000 }
+    ])
+  })
+
+  it('allocates the allowance and the unallowed loss (Parts VI-VIII)', () => {
+    const f1040 = makeReturn(
+      60000,
+      [rental('A', 0, 30000), rental('B', 0, 10000)],
+      [k1('K', -10000)]
+    )
+    const f8582 = f1040.f8582
+    expect(f8582?.l1d()).toBe(-40000)
+    expect(f8582?.l2d()).toBe(-10000)
+    expect(f8582?.l3()).toBe(-50000)
+    expect(f8582?.l9()).toBe(25000)
+    const results = f8582?.results() ?? []
+    expect(results.map((r) => r.specialAllowance)).toEqual([18750, 6250, 0])
+    expect(results.map((r) => r.unallowedLoss)).toEqual([11250, 3750, 10000])
+    expect(results.map((r) => r.allowedLoss)).toEqual([18750, 6250, 0])
+    expect(f1040.scheduleE.l22()).toEqual([-18750, -6250, undefined])
+    expect(f1040.scheduleE.l29bg()).toBe(0)
+    expect(f1040.l11b()).toBe(35000)
+  })
+
+  it('gives no special allowance when married filing separately', () => {
+    const f1040 = makeReturn(
+      60000,
+      [rental('A', 0, 10000)],
+      [],
+      {},
+      FilingStatus.MFS
+    )
+    const f8582 = f1040.f8582
+    expect(f8582?.l2b()).toBe(-10000)
+    expect(f8582?.partIIApplies()).toBe(false)
+    expect(f1040.scheduleE.l22()).toEqual([undefined, undefined, undefined])
+    expect(f1040.l11b()).toBe(60000)
+  })
+
+  it('never allows more than line 11 or less than zero', async () => {
+    await fc.assert(
+      testKit.with1040Property((forms): Promise<void> => {
+        const f1040 = commonTests.findF1040OrFail(forms)
+        const f8582 = f1040.f8582
+        if (f8582 !== undefined) {
+          const results = f8582.results()
+          results.forEach((r) => {
+            expect(r.allowedLoss).toBeGreaterThanOrEqual(0)
+            expect(r.unallowedLoss).toBeGreaterThanOrEqual(0)
+          })
+          const allowed = results.reduce((t, r) => t + r.allowedLoss, 0)
+          if (f8582.l3() < 0) {
+            expect(allowed).toBeCloseTo(f8582.l11(), 6)
+          }
+        }
+        return Promise.resolve()
+      })
+    )
+  })
+})
