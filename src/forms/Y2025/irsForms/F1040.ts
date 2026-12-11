@@ -13,7 +13,7 @@ import {
 } from 'ustaxes/core/data'
 import federalBrackets, { CURRENT_YEAR } from '../data/federal'
 import type F4972 from './F4972'
-import type F5695 from './F5695'
+import F5695 from './F5695'
 import type F8814 from './F8814'
 import type F8888 from './F8888'
 import F8889 from './F8889'
@@ -207,6 +207,14 @@ export default class F1040 extends F1040Base {
 
     if ((this.info.otherEarnedIncome?.employerAdoptionBenefits ?? 0) > 0) {
       this.f8839 = new F8839(this)
+    }
+
+    const energy = this.info.residentialEnergy
+    if (
+      (energy?.property.length ?? 0) > 0 ||
+      (energy?.cleanEnergyCarryforward ?? 0) > 0
+    ) {
+      this.f5695 = new F5695(this)
     }
 
     // Choose Form 8995 or 8995-A last: taxable income before QBI reads

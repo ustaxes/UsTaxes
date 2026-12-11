@@ -44,6 +44,8 @@ Form 1099-DA can be entered for aggregate proceeds and cost basis on Schedule D.
 
 See the [2025 federal coverage tracker](https://github.com/ustaxes/UsTaxes/issues/2705) for other gaps, including Schedule C and rental loss limitations.
 
+Form 5695 (residential energy credits) has its own 2025 interview page for energy property costs and the 2024 carryforward. Both credits, with their limits, flow to Schedule 3, and the form is included in the PDF.
+
 ### State return limitations
 
 Illinois is the only state return the app prepares, and only partially for 2020–2022. No state returns are generated for 2023–2025.

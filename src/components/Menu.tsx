@@ -42,6 +42,7 @@ import { StockOptions } from './income/StockOptions'
 import { PartnershipIncome } from './income/PartnershipIncome'
 import type { TaxYear } from 'ustaxes/core/data'
 import { AdvanceChildTaxCredit } from './Y2021/AdvanceChildTaxCredit'
+import { ResidentialEnergyCredits } from './Y2025/ResidentialEnergyCredits'
 import type { YearsTaxesState } from 'ustaxes/redux'
 
 const useStyles = makeStyles((theme: Theme) =>
@@ -187,6 +188,18 @@ const yearSpecificPages: Partial<{ [k in TaxYear]: Section[] }> = {
           'Advance Child Tax Credit (Letter 6419)',
           Urls.Y2021.credits,
           <AdvanceChildTaxCredit />
+        )
+      ]
+    }
+  ],
+  Y2025: [
+    {
+      title: 'Tax Year 2025',
+      items: [
+        item(
+          'Residential Energy Credits (Form 5695)',
+          Urls.Y2025.energyCredits,
+          <ResidentialEnergyCredits />
         )
       ]
     }
