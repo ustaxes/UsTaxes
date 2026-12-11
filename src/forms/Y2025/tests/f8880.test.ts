@@ -115,6 +115,44 @@ describe('Form 8880 (2025)', () => {
     expect(f8880?.credit()).toBe(500)
   })
 
+  it('does not count a spouse’s tax-free rollover against either spouse', () => {
+    const primary = roth(PersonRole.PRIMARY, 2000)
+    const f8880 = makeReturn(FilingStatus.MFJ, 40000, [
+      primary,
+      {
+        ...roth(PersonRole.SPOUSE, 0, 2000),
+        rolloverContributions: 2000,
+        saversCreditExcludedDistribution: 2000
+      }
+    ]).f8880
+    expect(f8880?.l4(PersonRole.PRIMARY)).toBe(0)
+    expect(f8880?.l4(PersonRole.SPOUSE)).toBe(0)
+    expect(f8880?.credit()).toBeCloseTo(852.5, 6)
+  })
+
+  it('subtracts only the excluded portion of a distribution', () => {
+    const f8880 = makeReturn(FilingStatus.MFJ, 40000, [
+      roth(PersonRole.PRIMARY, 2000),
+      {
+        ...roth(PersonRole.SPOUSE, 2000, 1500),
+        saversCreditExcludedDistribution: 500
+      }
+    ]).f8880
+    expect(f8880?.l4(PersonRole.PRIMARY)).toBe(1000)
+    expect(f8880?.l4(PersonRole.SPOUSE)).toBe(1000)
+    expect(f8880?.l10()).toBe(1000)
+    expect(f8880?.credit()).toBeCloseTo(852.5, 6)
+  })
+
+  it('does not net an unrelated incoming rollover against a distribution', () => {
+    const f8880 = makeReturn(FilingStatus.MFJ, 40000, [
+      roth(PersonRole.PRIMARY, 2000),
+      { ...roth(PersonRole.SPOUSE, 0, 1500), rolloverContributions: 1500 }
+    ]).f8880
+    expect(f8880?.l4(PersonRole.PRIMARY)).toBe(1500)
+    expect(f8880?.credit()).toBe(250)
+  })
+
   it('leaves the spouse column blank when not filing jointly', () => {
     const f8880 = makeReturn(FilingStatus.MFS, 20000, [
       roth(PersonRole.PRIMARY, 1000),

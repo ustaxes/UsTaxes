@@ -75,7 +75,14 @@ export default class F8880 extends F1040Attachment {
   private iraDistributionsForRole = (role: Role): number =>
     this.f1040.info.individualRetirementArrangements
       .filter((ira) => ira.personRole === role)
-      .reduce((sum, ira) => sum + ira.grossDistribution, 0)
+      .reduce((sum, ira) => {
+        // Form 8880 line 4 excludes certain distributions, including tax-free
+        // rollovers. Form 5498 reports money received by the destination IRA;
+        // it does not identify the part of this distribution that qualifies.
+        const excluded = ira.saversCreditExcludedDistribution ?? 0
+        const amount = Number.isFinite(excluded) ? Math.max(0, excluded) : 0
+        return sum + Math.max(0, ira.grossDistribution - amount)
+      }, 0)
 
   private electiveDeferralsForRole = (role: Role): number =>
     ELECTIVE_DEFERRAL_CODES.map((code) =>
