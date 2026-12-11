@@ -91,3 +91,8 @@ export const editHSAAction =
   fns.EditHSAAction as ValidateFunction<types.EditHSAAction>
 export const editCreditAction =
   fns.EditCreditAction as ValidateFunction<types.EditCreditAction>
+export const form1095A = fns.Form1095A as ValidateFunction<types.Form1095A>
+export const editForm1095AAction =
+  fns.EditForm1095AAction as ValidateFunction<types.EditForm1095AAction>
+export const premiumTaxCreditInfo =
+  fns.PremiumTaxCreditInfo as ValidateFunction<types.PremiumTaxCreditInfo>

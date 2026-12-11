@@ -25,6 +25,7 @@ import RefundBankAccount from './RefundBankAccount'
 import SpouseAndDependent from './TaxPayer/SpouseAndDependent'
 import F1099Info from './income/F1099Info'
 import EstimatedTaxes from './payments/EstimatedTaxes'
+import Marketplace1095A from './payments/Marketplace1095A'
 import RealEstate from './income/RealEstate'
 import GettingStarted from './GettingStarted'
 import F1098eInfo from './deductions/F1098eInfo'
@@ -139,7 +140,12 @@ export const drawerSections: Section[] = [
   {
     title: 'Payments',
     items: [
-      item('Estimated Taxes', Urls.payments.estimatedTaxes, <EstimatedTaxes />)
+      item('Estimated Taxes', Urls.payments.estimatedTaxes, <EstimatedTaxes />),
+      item(
+        'Health Insurance Marketplace (1095-A)',
+        Urls.payments.marketplace1095A,
+        <Marketplace1095A />
+      )
     ]
   },
   {

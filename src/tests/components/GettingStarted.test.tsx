@@ -20,7 +20,10 @@ it('shows tax coverage in the original landing page sections', () => {
   expect(screen.getByText(/Illinois.*2020–2022/)).toHaveTextContent('2023–2025')
   const limitations = screen.getByText(/Forms 2441/)
   expect(limitations).toHaveTextContent('8863 (education)')
-  expect(limitations).toHaveTextContent('8962 (premium tax credit)')
+  expect(limitations).not.toHaveTextContent('8962')
+  expect(
+    screen.getByText(/Form 8962 \(premium tax credit, 2025 only/)
+  ).toBeInTheDocument()
   expect(limitations).toHaveTextContent(
     'does not include those forms in the PDF'
   )
