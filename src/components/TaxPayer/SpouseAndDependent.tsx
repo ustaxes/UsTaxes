@@ -57,6 +57,7 @@ const blankUserPersonForm: UserPersonForm = {
 interface UserDependentForm extends UserPersonForm {
   relationship: string
   isStudent: boolean
+  isDisabled: boolean
   numberOfMonths: string
 }
 
@@ -64,11 +65,12 @@ const blankUserDependentForm: UserDependentForm = {
   ...blankUserPersonForm,
   relationship: '',
   isStudent: false,
+  isDisabled: false,
   numberOfMonths: ''
 }
 
 const toDependent = (formData: UserDependentForm): Dependent<string> => {
-  const { isStudent, numberOfMonths, ...rest } = formData
+  const { isStudent, isDisabled, numberOfMonths, ...rest } = formData
   if (formData.dateOfBirth === undefined) {
     throw new Error('Called with undefined date of birth')
   }
@@ -78,7 +80,8 @@ const toDependent = (formData: UserDependentForm): Dependent<string> => {
     role: PersonRole.DEPENDENT,
     qualifyingInfo: {
       numberOfMonths: parseInt(numberOfMonths),
-      isStudent
+      isStudent,
+      isDisabled
     },
     dateOfBirth: formData.dateOfBirth.toISOString()
   }
@@ -91,6 +94,7 @@ const toDependentForm = (dependent: Dependent): UserDependentForm => {
     ...rest,
     numberOfMonths: qualifyingInfo?.numberOfMonths.toString() ?? '',
     isStudent: qualifyingInfo?.isStudent ?? false,
+    isDisabled: qualifyingInfo?.isDisabled ?? false,
     dateOfBirth
   }
 }
@@ -175,6 +179,10 @@ export const AddDependentForm = (): ReactElement => {
         <LabeledCheckbox
           label="Is this person a full-time student?"
           name="isStudent"
+        />
+        <LabeledCheckbox
+          label="Was this person permanently and totally disabled at any time this year?"
+          name="isDisabled"
         />
       </Grid>
     </FormListContainer>

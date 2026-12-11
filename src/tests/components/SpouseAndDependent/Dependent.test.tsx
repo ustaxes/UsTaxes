@@ -185,6 +185,50 @@ describe('Dependents', () => {
     spouseAndDependent.cleanup()
   })
 
+  it('saves and edits permanent and total disability', async () => {
+    const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
+    const dependent = spouseAndDependent.dependent
+    const savedDependent = () =>
+      spouseAndDependent.store.getState()[
+        spouseAndDependent.store.getState().activeYear
+      ].taxPayer.dependents[0]
+
+    userEvent.click(dependent.addButton()!)
+    await waitFor(() => expect(dependent.isDisabled()).toBeInTheDocument())
+
+    userEvent.type(dependent.firstNameField()!, 'Lucy')
+    userEvent.type(dependent.lastNameField()!, 'Brown')
+    userEvent.clear(dependent.ssnField()!)
+    userEvent.type(dependent.ssnField()!, '444444444')
+    userEvent.type(dependent.relationField()!, 'Daughter')
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '03/01/1990')
+    userEvent.type(dependent.durationField()!, '12')
+    userEvent.click(dependent.isDisabled()!)
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Lucy Brown')
+    expect(savedDependent().qualifyingInfo).toEqual({
+      numberOfMonths: 12,
+      isStudent: false,
+      isDisabled: true
+    })
+
+    userEvent.click(dependent.editButtons()[0])
+    const checkbox = await spouseAndDependent
+      .rendered()
+      .findByRole('checkbox', { name: /permanently and totally disabled/ })
+    expect(checkbox).toBeChecked()
+    userEvent.click(checkbox)
+    userEvent.click(dependent.saveButton()!)
+
+    await waitFor(() =>
+      expect(savedDependent().qualifyingInfo?.isDisabled).toBe(false)
+    )
+
+    spouseAndDependent.cleanup()
+  })
+
   it('saves and edits multiple dependents', async (): Promise<void> => {
     const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
     const dependent = spouseAndDependent.dependent

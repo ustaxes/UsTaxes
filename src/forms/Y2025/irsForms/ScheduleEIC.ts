@@ -340,8 +340,9 @@ export default class ScheduleEIC extends F1040Attachment {
   }
 
   // EIC qualifying child age test (2025 Instructions for Form 1040, line 27,
-  // Rule 8): under age 19 at the end of the year, or under age 24 and a
-  // student.
+  // Rule 8): under age 19 at the end of the year, under age 24 and a
+  // student, or permanently and totally disabled at any time during the
+  // year (any age).
   meetsAgeTest = (d: Dependent): boolean => {
     const age = this.f1040.qualifyingDependents.ageAtYearEnd(
       d.dateOfBirth.getFullYear()
@@ -349,7 +350,8 @@ export default class ScheduleEIC extends F1040Attachment {
     return (
       age < federal.QualifyingDependents.qualifyingDependentMaxAge ||
       ((d.qualifyingInfo?.isStudent ?? false) &&
-        age < federal.QualifyingDependents.qualifyingStudentMaxAge)
+        age < federal.QualifyingDependents.qualifyingStudentMaxAge) ||
+      (d.qualifyingInfo?.isDisabled ?? false)
     )
   }
 
@@ -408,18 +410,19 @@ export default class ScheduleEIC extends F1040Attachment {
       return [qualifies, !qualifies]
     })
 
-  // TODO: disability
-  disabledFields = (): Array<boolean | undefined> =>
-    this.years().flatMap((year) => {
-      if (
-        year === undefined ||
-        this.f1040.qualifyingDependents.ageAtYearEnd(year) >=
-          federal.QualifyingDependents.qualifyingDependentMaxAge
-      ) {
+  // EIC line 4b: "Was the child permanently and totally disabled during any
+  // part of 2025?" Answered only when line 4a is No; a child under 19
+  // (line 3) or who answered Yes on line 4a skips it.
+  disabledFields = (): Array<boolean | undefined> => {
+    const line4a = this.ageFields()
+    return this.qualifyingDependentsFilled().flatMap((d, i) => {
+      if (d === undefined || line4a[2 * i + 1] !== true) {
         return [undefined, undefined]
       }
-      return [undefined, undefined]
+      const disabled = d.qualifyingInfo?.isDisabled ?? false
+      return [disabled, !disabled]
     })
+  }
 
   // Line 5
   // TODO: Address eic relationships

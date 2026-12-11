@@ -243,4 +243,69 @@ describe('ScheduleEIC 2025 computation', () => {
       false
     ])
   })
+
+  describe('permanently and totally disabled children', () => {
+    const disabledChild = (
+      dateOfBirth: string,
+      isStudent = false
+    ): Dependent => {
+      const d = child(dateOfBirth, isStudent)
+      return {
+        ...d,
+        qualifyingInfo: { numberOfMonths: 12, isStudent, isDisabled: true }
+      }
+    }
+
+    it('counts a disabled child of any age', () => {
+      // Born 1995 (age 30), not a student, disabled: passes the age test.
+      const f1040 = eicReturn(15000, [disabledChild('1995-06-15')])
+      expect(f1040.scheduleEIC.qualifyingDependents()).toHaveLength(1)
+      expect(f1040.scheduleEIC.credit()).toBe(4328)
+    })
+
+    it('does not count the same child without the disability', () => {
+      const f1040 = eicReturn(15000, [child('1995-06-15')])
+      expect(f1040.scheduleEIC.qualifyingDependents()).toHaveLength(0)
+    })
+
+    it('answers line 4b only when line 4a is No', () => {
+      // Child 1: under 19, skips 4a and 4b. Child 2: a disabled student
+      // under 24, 4a Yes so 4b is skipped. Child 3: disabled, age 30, 4a No
+      // and 4b Yes.
+      const f1040 = eicReturn(20000, [
+        disabledChild('2015-06-15'),
+        disabledChild('2004-06-15', true),
+        disabledChild('1995-06-15')
+      ])
+      expect(f1040.scheduleEIC.ageFields()).toEqual([
+        undefined,
+        undefined,
+        true,
+        false,
+        false,
+        true
+      ])
+      expect(f1040.scheduleEIC.disabledFields()).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        false
+      ])
+    })
+
+    it('checks the Form 1040 dependent box for permanent and total disability', () => {
+      const f1040 = eicReturn(15000, [
+        child('2015-06-15'),
+        disabledChild('1995-06-15')
+      ])
+      const value = (name: string) =>
+        f1040.fillInstructions().find((i) => i.name.endsWith(name))?.value
+      // Row 6: full-time student (even) and disabled (odd) boxes.
+      expect(value('Row6[0].Dependent1[0].c1_21[0]')).toBe(false)
+      expect(value('Row6[0].Dependent2[0].c1_23[0]')).toBe(true)
+      expect(value('Row6[0].Dependent2[0].c1_22[0]')).toBe(false)
+    })
+  })
 })

@@ -707,7 +707,7 @@ export default class F1040 extends F1040Base {
       // Based on the PDF column, select the correct field
       fieldArr = [
         dep.qualifyingInfo?.isStudent ?? false,
-        false, // TODO: handle qualifying permenant disablility
+        dep.qualifyingInfo?.isDisabled ?? false,
         this.qualifyingDependents.qualifiesChild(dep),
         this.qualifyingDependents.qualifiesOther(dep)
       ]
@@ -1009,14 +1009,14 @@ export default class F1040 extends F1040Base {
         true
       ),
       // Row 6: new OBBB dependent checkboxes (undefined) (70-77)
-      // even is student, odd is unhandled disability
+      // even is full-time student, odd is permanently and totally disabled
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent1[0].c1_20[0]',
         deps[0]?.qualifyingInfo?.isStudent ?? false
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent1[0].c1_21[0]',
-        undefined
+        deps[0]?.qualifyingInfo?.isDisabled ?? false
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent2[0].c1_22[0]',
@@ -1024,7 +1024,7 @@ export default class F1040 extends F1040Base {
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent2[0].c1_23[0]',
-        undefined
+        deps[1]?.qualifyingInfo?.isDisabled ?? false
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent3[0].c1_24[0]',
@@ -1032,7 +1032,7 @@ export default class F1040 extends F1040Base {
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent3[0].c1_25[0]',
-        undefined
+        deps[2]?.qualifyingInfo?.isDisabled ?? false
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent4[0].c1_26[0]',
@@ -1040,7 +1040,7 @@ export default class F1040 extends F1040Base {
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent4[0].c1_27[0]',
-        undefined
+        deps[3]?.qualifyingInfo?.isDisabled ?? false
       ),
       // Row 7: new OBBB dependent checkboxes (78-85)
       // [0] is qualifying child, [1] is qualifying other
