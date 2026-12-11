@@ -1215,6 +1215,11 @@ export const isSold = <D>(p: Asset<D>): p is SoldAsset<D> => {
   return p.closeDate !== undefined && p.closePrice !== undefined
 }
 
+export const hasAssetHoldingPeriod = (asset: Asset): boolean =>
+  asset.openDate !== undefined ||
+  asset.holdingPeriod === 'Short Term' ||
+  asset.holdingPeriod === 'Long Term'
+
 export type AssetString = Asset<string>
 
 // Validated action types:

@@ -10,7 +10,8 @@ export const create1040 = (
   info: Information,
   assets: Asset<Date>[]
 ): Either<F1040Error[], [F1040, Form[]]> =>
-  run(validate(info))
+  // Match the sale-year filter used by this year’s Form 8949.
+  run(validate(info, { assets, saleYear: 2021 }))
     .map<[F1040, Form[]]>((info) => {
       const f1040 = new F1040(info, assets)
       return [f1040, f1040.schedules()]

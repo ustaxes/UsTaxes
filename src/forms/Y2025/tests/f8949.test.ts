@@ -3,8 +3,11 @@ import type { Asset, Information } from 'ustaxes/core/data'
 import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import { CURRENT_YEAR } from '../data/federal'
 import { validate } from 'ustaxes/forms/F1040Base'
-import { run } from 'ustaxes/core/util'
+import { left, run } from 'ustaxes/core/util'
 import { blankState } from 'ustaxes/redux/reducer'
+import { stateToString, stringToState } from 'ustaxes/redux/fs'
+import yearFormBuilder from 'ustaxes/forms/YearForms'
+import { F1040Error } from 'ustaxes/forms/errors'
 
 const testInfo: Information = {
   ...blankState,
@@ -222,6 +225,31 @@ describe('F8949 (2025)', () => {
       ...makeAsset('Security'),
       openDate: undefined,
       holdingPeriod
+    })
+
+    it('blocks export of a restored sale until a holding period is supplied', () => {
+      const { assets } = stringToState(
+        stateToString({
+          assets: [variousAsset(undefined)]
+        })
+      ) as { assets: Asset<Date>[] }
+      const incomplete = yearFormBuilder('Y2025', testInfo, assets)
+      expect(incomplete.f1040()).toEqual(
+        left([F1040Error.assetHoldingPeriodRequired])
+      )
+      expect(incomplete.canCreateFederal()).toBe(false)
+      expect(
+        yearFormBuilder('Y2024', testInfo, assets).canCreateFederal()
+      ).toBe(true)
+
+      const repaired: Asset<Date>[] = assets.map((asset) => ({
+        ...asset,
+        holdingPeriod: 'Long Term'
+      }))
+      expect(
+        yearFormBuilder('Y2025', testInfo, repaired).canCreateFederal()
+      ).toBe(true)
+      expect(makeF1040(repaired).f8949.longTermSales()).toHaveLength(1)
     })
 
     it('uses the long-term holding period when there is no open date', () => {

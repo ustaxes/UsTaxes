@@ -4,6 +4,7 @@ import type { TableColumn } from 'react-data-table-component'
 import DataTable from 'react-data-table-component'
 import { Currency } from 'ustaxes/components/input'
 import type { Asset } from 'ustaxes/core/data'
+import { hasAssetHoldingPeriod } from 'ustaxes/core/data'
 import { numberOfDaysBetween } from 'ustaxes/core/util'
 
 interface AssetSummaryProps {
@@ -22,6 +23,7 @@ const AssetSummary = ({ title, assets }: AssetSummaryProps): ReactElement => {
 
   const totals = assets.reduce(
     (acc, a) => {
+      if (a.closeDate !== undefined && !hasAssetHoldingPeriod(a)) return acc
       const isLongTerm =
         a.openDate === undefined
           ? a.holdingPeriod === 'Long Term'

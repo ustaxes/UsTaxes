@@ -1,4 +1,5 @@
-import { Button, Grid, useMediaQuery } from '@material-ui/core'
+import { Button, Grid, TextField, useMediaQuery } from '@material-ui/core'
+import Alert from '@material-ui/lab/Alert'
 import type { ReactElement } from 'react'
 import { useMemo, useState } from 'react'
 import type { TableColumn } from 'react-data-table-component'
@@ -11,7 +12,7 @@ import {
   LabeledInput
 } from 'ustaxes/components/input'
 import type { Asset, AssetType, TaxYear } from 'ustaxes/core/data'
-import { TaxYears } from 'ustaxes/core/data'
+import { hasAssetHoldingPeriod, TaxYears } from 'ustaxes/core/data'
 import { enumKeys } from 'ustaxes/core/util'
 import type { YearsTaxesState } from 'ustaxes/redux'
 import * as actions from 'ustaxes/redux/actions'
@@ -147,6 +148,9 @@ const FilteredAssetsTable = (): ReactElement => {
     ...a,
     idx: i
   }))
+  const unclassifiedSales = allAssets.filter(
+    (asset) => asset.closeDate !== undefined && !hasAssetHoldingPeriod(asset)
+  )
   const methods = useForm<AssetFilter>({
     defaultValues: { ...blankFilter, closeYear: activeYear }
   })
@@ -285,6 +289,43 @@ const FilteredAssetsTable = (): ReactElement => {
   return (
     <Grid container spacing={1} direction="column">
       <Grid item>{filterForm}</Grid>
+      {unclassifiedSales.length > 0 && (
+        <Grid item>
+          <Alert severity="warning">
+            Choose a holding period for each sale without an acquisition date.
+            These sales are not included in the short- or long-term totals below
+            until classified.
+          </Alert>
+          {unclassifiedSales.map(({ idx, ...asset }) => (
+            <TextField
+              key={idx}
+              id={`asset-holding-period-${idx}`}
+              label={`Holding period for ${asset.name} (sold ${asset.closeDate?.toLocaleDateString() ?? ''})`}
+              value=""
+              select
+              SelectProps={{ native: true }}
+              onChange={(event) => {
+                const holdingPeriod = event.target.value
+                if (
+                  holdingPeriod === 'Short Term' ||
+                  holdingPeriod === 'Long Term'
+                ) {
+                  dispatch(
+                    actions.editAsset({
+                      index: idx,
+                      value: { ...asset, holdingPeriod }
+                    })(activeYear)
+                  )
+                }
+              }}
+            >
+              <option value="" aria-label="Choose a holding period" />
+              <option value="Short Term">Short term</option>
+              <option value="Long Term">Long term</option>
+            </TextField>
+          ))}
+        </Grid>
+      )}
       <Grid item>{assetSummary}</Grid>
       {exportView}
 

@@ -1,4 +1,5 @@
 import type {
+  Asset,
   Income1099B,
   Income1099DA,
   Income1099Div,
@@ -12,7 +13,11 @@ import type {
   Supported1099,
   TaxPayer
 } from 'ustaxes/core/data'
-import { FilingStatus, Income1099Type } from 'ustaxes/core/data'
+import {
+  FilingStatus,
+  hasAssetHoldingPeriod,
+  Income1099Type
+} from 'ustaxes/core/data'
 import Form from 'ustaxes/core/irsForms/Form'
 import type { Either } from 'ustaxes/core/util'
 import { left, right } from 'ustaxes/core/util'
@@ -35,7 +40,8 @@ export const isValidInformation = (
 ): info is ValidatedInformation => isValidTaxpayer(info.taxPayer)
 
 export const validate = (
-  info: Information
+  info: Information,
+  assetSales?: { assets: Asset<Date>[]; saleYear: number }
 ): Either<F1040Error[], ValidatedInformation> => {
   const result: F1040Error[] = []
   if (info.taxPayer.filingStatus === undefined) {
@@ -61,6 +67,16 @@ export const validate = (
 
   if (!isValidInformation(info)) {
     result.push(F1040Error.incompletePrimaryTaxpayer)
+  }
+
+  if (
+    assetSales?.assets.some(
+      (asset) =>
+        asset.closeDate?.getFullYear() === assetSales.saleYear &&
+        !hasAssetHoldingPeriod(asset)
+    )
+  ) {
+    result.push(F1040Error.assetHoldingPeriodRequired)
   }
 
   if (result.length > 0) {
