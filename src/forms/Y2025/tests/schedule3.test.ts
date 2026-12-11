@@ -2,6 +2,7 @@ import { CreditType, FilingStatus, PersonRole } from 'ustaxes/core/data'
 import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
 import F1040 from '../irsForms/F1040'
 import F5695 from '../irsForms/F5695'
+import F8910 from '../irsForms/F8910'
 import F8936 from '../irsForms/F8936'
 
 // A single filer with $50,000 of wages and $3,000 of care expenses for one
@@ -128,5 +129,53 @@ describe('Schedule 3', () => {
     expect(f1040.schedule8812.creditLimitWorksheetA()).toBeGreaterThanOrEqual(0)
     expect(f1040.l19() ?? 0).toBeGreaterThanOrEqual(0)
     expect(f1040.l22()).toEqual(0)
+  })
+
+  it('prints the credit for the elderly or disabled on line 6d, not 6b', () => {
+    const f1040 = new F1040(
+      {
+        ...information,
+        dependentCareExpenses: undefined,
+        otherIncome: { elderlyOrDisabledCredit: 500 }
+      },
+      []
+    )
+    const pdf = new Map(
+      f1040.schedule3.fillInstructions().map((i) => [i.name, i.value])
+    )
+    // 2025 PDF: f1_12 is line 6d (Schedule R), f1_10 is line 6b (Form 8801).
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_12[0]')).toEqual(500)
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_10[0]')).toBeUndefined()
+    expect(f1040.schedule3.l7()).toEqual(500)
+    // Credit Limit Worksheet A line 2 counts it once.
+    expect(f1040.schedule8812.creditLimitWorksheetA()).toEqual(
+      Math.max(0, f1040.l18() - 500)
+    )
+  })
+
+  it('does not print the Form 8910 credit on line 6k (Form 8912)', () => {
+    const f1040 = new F1040(
+      {
+        ...information,
+        dependentCareExpenses: undefined,
+        credits: [
+          {
+            recipient: PersonRole.PRIMARY,
+            amount: 700,
+            type: CreditType.AlternativeMotorVehicle
+          }
+        ]
+      },
+      []
+    )
+    // F1040 does not yet instantiate Form 8910 in Y2025; attach it directly.
+    f1040.f8910 = new F8910(f1040)
+    expect(f1040.f8910.l15()).toEqual(700)
+    const pdf = new Map(
+      f1040.schedule3.fillInstructions().map((i) => [i.name, i.value])
+    )
+    expect(f1040.schedule3.l6k()).toBeUndefined()
+    // 2025 PDF: f1_19 is line 6k, credit to holders of tax credit bonds.
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_19[0]')).toBeUndefined()
   })
 })
