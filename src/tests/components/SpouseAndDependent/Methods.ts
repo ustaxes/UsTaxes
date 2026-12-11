@@ -23,6 +23,9 @@ export class DependentMethods extends PersonMethods {
   isStudent = (): HTMLInputElement | null =>
     within(this.dom()).queryByText('Is this person a full-time student?')
 
+  isDisabled = (): HTMLInputElement | null =>
+    within(this.dom()).queryByText(/permanently and totally disabled/)
+
   addButton = (): HTMLButtonElement | null =>
     within(this.dom()).queryByRole('button', {
       name: /Add/

@@ -44,6 +44,11 @@ export type PersonDateString = Person<string>
 export interface QualifyingInformation {
   numberOfMonths: number
   isStudent: boolean
+  /**
+   * Permanently and totally disabled at any time during the year. Optional
+   * so returns saved before this was collected still load.
+   */
+  isDisabled?: boolean
 }
 
 export interface Dependent<D = Date> extends Person<D> {

@@ -505,10 +505,11 @@ export class Arbitraries {
 
   qualifyingInformation = (): Arbitrary<types.QualifyingInformation> =>
     fc
-      .tuple(fc.nat({ max: 12 }), fc.boolean())
-      .map(([numberOfMonths, isStudent]) => ({
+      .tuple(fc.nat({ max: 12 }), fc.boolean(), fc.boolean())
+      .map(([numberOfMonths, isStudent, isDisabled]) => ({
         numberOfMonths,
-        isStudent
+        isStudent,
+        isDisabled
       }))
 
   dependent = (): Arbitrary<types.Dependent> =>
