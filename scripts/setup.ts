@@ -63,7 +63,10 @@ const moduleCode = standaloneCode(ajv, {
   EditHSAAction: '#/definitions/EditHSAAction',
   EditIRAAction: '#/definitions/EditIraAction',
   Credit: '#/definitions/Credit',
-  EditCreditAction: '#/definitions/EditCreditAction'
+  EditCreditAction: '#/definitions/EditCreditAction',
+  EducationExpenses: '#/definitions/EducationExpenses',
+  EditEducationExpensesAction: '#/definitions/EditEducationExpensesAction',
+  EducationCreditQuestions: '#/definitions/EducationCreditQuestions'
 })
 
 fs.writeFileSync(outputPath, moduleCode)

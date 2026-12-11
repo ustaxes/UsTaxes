@@ -415,6 +415,41 @@ const formReducer = (
         credits: newCredits
       }
     }
+    case ActionName.ADD_EDUCATION_EXPENSES: {
+      return {
+        ...newState,
+        educationExpenses: [
+          ...(newState.educationExpenses ?? []),
+          action.formData
+        ]
+      }
+    }
+    case ActionName.EDIT_EDUCATION_EXPENSES: {
+      const newEducationExpenses = [...(newState.educationExpenses ?? [])]
+      newEducationExpenses.splice(
+        action.formData.index,
+        1,
+        action.formData.value
+      )
+      return {
+        ...newState,
+        educationExpenses: newEducationExpenses
+      }
+    }
+    case ActionName.REMOVE_EDUCATION_EXPENSES: {
+      const newEducationExpenses = [...(newState.educationExpenses ?? [])]
+      newEducationExpenses.splice(action.formData, 1)
+      return {
+        ...newState,
+        educationExpenses: newEducationExpenses
+      }
+    }
+    case ActionName.SET_EDUCATION_CREDIT_QUESTIONS: {
+      return {
+        ...newState,
+        educationCreditQuestions: action.formData
+      }
+    }
 
     default: {
       return newState
