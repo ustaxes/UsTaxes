@@ -1,4 +1,9 @@
-import { CreditType, FilingStatus, PersonRole } from 'ustaxes/core/data'
+import {
+  CreditType,
+  EnergyPropertyType,
+  FilingStatus,
+  PersonRole
+} from 'ustaxes/core/data'
 import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
 import F1040 from '../irsForms/F1040'
 import F5695 from '../irsForms/F5695'
@@ -77,18 +82,13 @@ describe('Schedule 3', () => {
       {
         ...information,
         dependentCareExpenses: undefined,
-        credits: [
-          {
-            recipient: PersonRole.PRIMARY,
-            amount: 10000,
-            type: CreditType.ResidentialCleanEnergyCost
-          }
-        ]
+        residentialEnergy: {
+          property: [{ type: EnergyPropertyType.SolarElectric, cost: 10000 }]
+        }
       },
       []
     )
-    // F1040 does not yet instantiate Form 5695 in Y2025; attach it directly.
-    f1040.f5695 = new F5695(f1040)
+    expect(f1040.f5695).toBeInstanceOf(F5695)
     expect(f1040.schedule3.l5a()).toEqual(3000)
     expect(f1040.schedule3.l5b()).toBeUndefined()
     expect(f1040.schedule3.l8()).toEqual(3000)

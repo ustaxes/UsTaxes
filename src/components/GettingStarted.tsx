@@ -92,6 +92,7 @@ export default function GettingStarted(): ReactElement {
           Forms 4547, 4797, 5329, 8839, and Schedule R (2025 only; partial
           support with no interview fields)
         </li>
+        <li>Form 5695 (residential energy credits, 2025 only)</li>
       </ul>
       These federal credits are supported for some tax situations:
       <ul>

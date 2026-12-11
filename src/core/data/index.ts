@@ -674,13 +674,13 @@ export type Responses = Partial<QuestionTag> // Defines usable tag names for eac
 export enum CreditType {
   AdvanceChildTaxCredit = 'CreditType/AdvanceChildTaxCredit',
   /**
-   * Residential clean energy property costs (Form 5695 Part I).
-   * The `amount` field is the eligible property cost; the credit is 30% of it.
+   * @deprecated Not read by any tax year. Form 5695 Part I uses
+   * `Information.residentialEnergy`, which records the property type.
    */
   ResidentialCleanEnergyCost = 'CreditType/ResidentialCleanEnergyCost',
   /**
-   * Energy efficient home improvement credit (Form 5695 Part II).
-   * The `amount` field is the computed credit (pre-calculated by taxpayer per IRS instructions).
+   * @deprecated Not read by any tax year. Form 5695 Part II is figured from
+   * the itemized costs in `Information.residentialEnergy`.
    */
   EnergyEfficientHomeImprovement = 'CreditType/EnergyEfficientHomeImprovement',
   /**
@@ -1098,6 +1098,78 @@ export interface ObbbDeductions {
   electTrumpAccountContribution?: boolean
 }
 
+/**
+ * Kinds of property that qualify for the residential energy credits on
+ * Form 5695 (2025). The comment on each value names the Form 5695 line
+ * its cost is reported on.
+ */
+export enum EnergyPropertyType {
+  // Part I: residential clean energy credit
+  SolarElectric = 'SolarElectric', // line 1
+  SolarWaterHeating = 'SolarWaterHeating', // line 2
+  SmallWind = 'SmallWind', // line 3
+  GeothermalHeatPump = 'GeothermalHeatPump', // line 4
+  BatteryStorage = 'BatteryStorage', // lines 5a and 5b
+  FuelCell = 'FuelCell', // lines 7a through 10
+  // Part II, Section A: qualified energy efficiency improvements
+  Insulation = 'Insulation', // line 18a
+  ExteriorDoor = 'ExteriorDoor', // lines 19a through 19e
+  WindowOrSkylight = 'WindowOrSkylight', // lines 20a and 20b
+  // Part II, Section B: residential energy property expenditures
+  CentralAirConditioner = 'CentralAirConditioner', // lines 22a and 22b
+  GasOilWaterHeater = 'GasOilWaterHeater', // lines 23a and 23b
+  GasOilFurnaceOrBoiler = 'GasOilFurnaceOrBoiler', // lines 24a and 24b
+  ElectricalPanel = 'ElectricalPanel', // lines 25a through 25d
+  HomeEnergyAudit = 'HomeEnergyAudit', // line 26b
+  HeatPump = 'HeatPump', // lines 29a and 29b
+  HeatPumpWaterHeater = 'HeatPumpWaterHeater', // lines 29c and 29d
+  BiomassStoveOrBoiler = 'BiomassStoveOrBoiler' // lines 29e and 29f
+}
+
+/**
+ * One item of energy property installed in 2025 (Form 5695).
+ * Enter only items that meet the Form 5695 instructions' requirements
+ * (for Part II: installed in your main home in the United States, you are
+ * the original user, expected to last at least 5 years, and not part of
+ * building a new home).
+ */
+export interface EnergyProperty {
+  type: EnergyPropertyType
+  /** Optional note to tell items apart, such as "Back door". */
+  description?: string
+  /**
+   * Amount paid, less any utility subsidy excluded from income. Include
+   * installation labor except for insulation, doors, windows and skylights.
+   */
+  cost: number
+  /**
+   * Four-character qualified manufacturer identification number (QMID).
+   * Required for 2025 Part II property other than insulation and home
+   * energy audits.
+   */
+  qmid?: string
+  /**
+   * Battery storage: capacity in kilowatt hours (at least 3 to qualify).
+   * Fuel cell: nameplate capacity in kilowatts.
+   */
+  capacity?: number
+  /**
+   * Electrical panel (enabling property) only: the property whose
+   * installation it enables (Form 5695 line 25b).
+   */
+  enabledProperty?: EnergyPropertyType
+}
+
+/** Inputs for Form 5695, Residential Energy Credits (2025). */
+export interface ResidentialEnergy {
+  property: EnergyProperty[]
+  /**
+   * Residential clean energy credit carryforward from 2024 Form 5695
+   * line 16 (2025 Form 5695 line 12).
+   */
+  cleanEnergyCarryforward?: number
+}
+
 export interface Information<D = Date> {
   f1099s: Supported1099[]
   w2s: IncomeW2[]
@@ -1151,6 +1223,8 @@ export interface Information<D = Date> {
     /** Prior-year long-term capital loss carryover (Schedule D line 11). */
     longTerm?: number
   }
+  /** Residential energy property and carryforward for Form 5695. */
+  residentialEnergy?: ResidentialEnergy
 }
 
 export type InformationDateString = Information<string>
