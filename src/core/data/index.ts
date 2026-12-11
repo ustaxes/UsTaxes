@@ -493,6 +493,12 @@ export interface Property {
   qualifiedJointVenture: boolean
   expenses: Partial<{ [K in PropertyExpenseTypeName]: number }>
   otherExpenseType?: string
+  /**
+   * Prior years' unallowed passive loss for this property, as a positive
+   * amount (prior-year Form 8582, Part VII, column (c)). Form 8582, Part IV,
+   * column (c).
+   */
+  priorYearUnallowedLoss?: number
 }
 
 export interface F1098e {
@@ -535,6 +541,12 @@ export interface ScheduleK1Form1065 {
    * (K-1 box 17 code AB). Used in the UBIA limitation for Form 8995-A lines 7a–7c.
    */
   unadjustedBasis?: number
+  /**
+   * Prior years' unallowed passive loss from this activity, as a positive
+   * amount (prior-year Form 8582, Part VII, column (c)). Only used when
+   * isPassive is set. Form 8582, Part V, column (c).
+   */
+  priorYearUnallowedLoss?: number
 }
 
 /**

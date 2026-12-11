@@ -141,7 +141,27 @@ export default class ScheduleE extends F1040Attachment {
       (x, y, z) => (x ?? 0) + (y ?? 0) - (z ?? 0)
     ) as MatrixRow
 
-  // Deductible real estate loss from 8582, as positive number
+  /**
+   * Passive losses Form 8582 must limit: a rental property or passive K-1
+   * with a current-year loss, or a prior-year unallowed loss entered for one.
+   */
+  hasPassiveLosses = (): boolean => {
+    const net = this.rentalNet()
+    const properties = this.f1040.info.realEstate.slice(0, 3)
+    return (
+      properties.some(
+        (p, i) => (net[i] ?? 0) < 0 || (p.priorYearUnallowedLoss ?? 0) > 0
+      ) ||
+      this.k1s().some(
+        (k1) =>
+          k1.isPassive &&
+          (k1.ordinaryBusinessIncome < 0 ||
+            (k1.priorYearUnallowedLoss ?? 0) > 0)
+      )
+    )
+  }
+
+  // Deductible real estate loss from 8582, as a negative number
   l22 = (): MatrixRow =>
     this.f1040.f8582?.deductibleRealEstateLossAfterLimitation() ?? [
       undefined,
@@ -164,6 +184,30 @@ export default class ScheduleE extends F1040Attachment {
   // TODO: Royalty losses
   l25 = (): number => sumFields(this.l22())
 
+  /**
+   * Passive loss allowed for each K-1, as a negative amount or zero
+   * (line 28, column (g)), from Form 8582 when it's required.
+   */
+  passiveLossAllowed = (): number[] =>
+    this.f1040.f8582?.allowedK1Losses() ??
+    this.k1s().map((k1) =>
+      k1.isPassive ? Math.min(0, k1.ordinaryBusinessIncome) : 0
+    )
+
+  /** Line 28, columns (g)-(k), for the K-1 at index idx. */
+  k1Columns = (
+    idx: number
+  ): [number, number, number, number, number] | undefined => {
+    const k1 = this.k1s().at(idx)
+    if (k1 === undefined) return undefined
+    const income = k1.ordinaryBusinessIncome
+    if (k1.isPassive) {
+      return [this.passiveLossAllowed()[idx], Math.max(0, income), 0, 0, 0]
+    }
+    if (income < 0) return [0, 0, income, 0, 0]
+    return [0, 0, 0, 0, income]
+  }
+
   l26 = (): number => sumFields([this.l24(), this.l25()])
 
   // TODO: required from Pub 596
@@ -178,11 +222,7 @@ export default class ScheduleE extends F1040Attachment {
       0
     )
 
-  l29bg = (): number | undefined =>
-    this.k1s().reduce(
-      (t, k1) => t + Math.min(0, k1.isPassive ? k1.ordinaryBusinessIncome : 0),
-      0
-    )
+  l29bg = (): number | undefined => _.sum(this.passiveLossAllowed())
   l29bi = (): number | undefined =>
     this.k1s().reduce(
       (t, k1) => t + Math.min(0, k1.isPassive ? 0 : k1.ordinaryBusinessIncome),
@@ -232,21 +272,9 @@ export default class ScheduleE extends F1040Attachment {
       ...Array<undefined>(6 * Math.max(0, 4 - k1s.length)).fill(undefined)
     )
     l28Fields.push(
-      ...k1s.slice(0, 4).flatMap((k1) => {
-        if (k1.isPassive) {
-          if (k1.ordinaryBusinessIncome < 0) {
-            return [k1.ordinaryBusinessIncome, 0, 0, 0, 0]
-          } else {
-            return [0, k1.ordinaryBusinessIncome, 0, 0, 0]
-          }
-        } else {
-          if (k1.ordinaryBusinessIncome < 0) {
-            return [0, 0, k1.ordinaryBusinessIncome, 0, 0]
-          } else {
-            return [0, 0, 0, 0, k1.ordinaryBusinessIncome]
-          }
-        }
-      })
+      ..._.range(Math.min(4, k1s.length)).flatMap(
+        (i) => this.k1Columns(i) ?? []
+      )
     )
     l28Fields.push(
       ...Array<undefined>(5 * Math.max(0, 4 - k1s.length)).fill(undefined)
@@ -376,20 +404,14 @@ export default class ScheduleE extends F1040Attachment {
       number | undefined,
       number | undefined
     ]
-    const k1IncomeRow = (idx: number): K1IncomeRow => {
-      const k1 = k1s.at(idx)
-      if (k1 === undefined)
-        return [undefined, undefined, undefined, undefined, undefined]
-      if (k1.isPassive) {
-        if (k1.ordinaryBusinessIncome < 0)
-          return [k1.ordinaryBusinessIncome, 0, 0, 0, 0]
-        return [0, k1.ordinaryBusinessIncome, 0, 0, 0]
-      } else {
-        if (k1.ordinaryBusinessIncome < 0)
-          return [0, 0, k1.ordinaryBusinessIncome, 0, 0]
-        return [0, 0, 0, 0, k1.ordinaryBusinessIncome]
-      }
-    }
+    const k1IncomeRow = (idx: number): K1IncomeRow =>
+      this.k1Columns(idx) ?? [
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined
+      ]
 
     const [l19text, l19vals] = this.l19()
     const allExp = this.allExpenses()
