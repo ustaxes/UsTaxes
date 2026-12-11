@@ -44,6 +44,13 @@ export type PersonDateString = Person<string>
 export interface QualifyingInformation {
   numberOfMonths: number
   isStudent: boolean
+  // Set when the person died during the tax year. We don't collect a date of
+  // death, only whether it happened this year.
+  diedThisYear?: boolean
+  // Only asked for a person born or who died during the tax year: whether
+  // the taxpayer's home was their home for more than half the time they were
+  // alive that year. Undefined if not asked or not answered.
+  livedWithMoreThanHalfOfLife?: boolean
 }
 
 export interface Dependent<D = Date> extends Person<D> {

@@ -18,6 +18,34 @@ export default class QualifyingDependents {
   /** Age at the end of the tax year, from the year of birth. */
   ageAtYearEnd = (birthYear: number): number => this.year - birthYear
 
+  bornThisYear = (d: Dependent): boolean =>
+    d.dateOfBirth.getFullYear() === this.year
+
+  /** Born or died during the year, so the "time alive" exception applies. */
+  bornOrDiedThisYear = (d: Dependent): boolean =>
+    this.bornThisYear(d) || (d.qualifyingInfo?.diedThisYear ?? false)
+
+  // Qualifying child residency test (2025 Instructions for Form 1040, line
+  // 27, Rule 8; Pub. 596): the child lived with you for more than half of
+  // the year. A child born or who died during the year passes if your home
+  // was the child's home for more than half the time they were alive.
+  meetsResidencyTest = (d: Dependent): boolean => {
+    const months = d.qualifyingInfo?.numberOfMonths ?? 0
+    if (this.bornOrDiedThisYear(d)) {
+      const answer = d.qualifyingInfo?.livedWithMoreThanHalfOfLife
+      if (answer !== undefined) {
+        return answer
+      }
+      // Not answered (e.g. data saved before the question existed): for a
+      // newborn, estimate the time alive from the birth month.
+      if (this.bornThisYear(d)) {
+        const monthsAlive = 12 - d.dateOfBirth.getMonth()
+        return months * 2 > monthsAlive
+      }
+    }
+    return months > 6
+  }
+
   qualifiesChild = (d: Dependent): boolean =>
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     d === undefined

@@ -23,6 +23,14 @@ export class DependentMethods extends PersonMethods {
   isStudent = (): HTMLInputElement | null =>
     within(this.dom()).queryByText('Is this person a full-time student?')
 
+  diedThisYear = (): HTMLInputElement | null =>
+    within(this.dom()).queryByText('Did this person die during the year?')
+
+  livedWithMoreThanHalfOfLife = (): HTMLInputElement | null =>
+    within(this.dom()).queryByText(
+      /live with you for more than half the time they were alive/
+    )
+
   addButton = (): HTMLButtonElement | null =>
     within(this.dom()).queryByRole('button', {
       name: /Add/
