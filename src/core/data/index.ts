@@ -981,6 +981,13 @@ export interface OtherIncome {
 /**
  * Education expenses for a single student (Form 8863).
  * Only one credit (AOTC or LLC) can be claimed per student per year.
+ *
+ * Form 8863 figures each student's adjusted qualified expenses from the
+ * 1098-T and worksheet fields (`f1098ts`, `qualifiedExpensesPaid`,
+ * `aotcCourseMaterials`, `taxFreeAssistance`, `refunds`) and AOTC
+ * eligibility from the Part III answers (lines 23-26). The direct-entry
+ * fields `aotcEligible`, `aotcQualifiedExpenses` and `llcQualifiedExpenses`
+ * are used only when those inputs are absent.
  */
 export interface EducationExpenses {
   /** Student's full name (for identification). */
@@ -1014,6 +1021,99 @@ export interface EducationExpenses {
    * Cannot be claimed in the same year as AOTC for the same student.
    */
   llcQualifiedExpenses?: number
+
+  /**
+   * Student's SSN as shown on page 1 of the return (Form 8863 line 21).
+   */
+  studentSsid?: string
+  /**
+   * Forms 1098-T, one per educational institution the student attended
+   * (Form 8863 line 22). Form 8863 has room for two institutions.
+   */
+  f1098ts?: F1098t[]
+  /**
+   * Qualified tuition and required enrollment fees actually paid in 2025 for
+   * academic periods beginning in 2025 or the first 3 months of 2026
+   * (Adjusted Qualified Education Expenses Worksheet line 1). This can differ
+   * from 1098-T box 1. When omitted, the sum of 1098-T box 1 is used.
+   */
+  qualifiedExpensesPaid?: number
+  /**
+   * Books, supplies and equipment needed for a course of study that weren't
+   * paid to the institution. These count only for the American opportunity
+   * credit.
+   */
+  aotcCourseMaterials?: number
+  /**
+   * Tax-free educational assistance allocable to 2025 academic periods: the
+   * tax-free part of scholarships and grants (including Pell grants),
+   * employer-provided and veterans' educational assistance (Adjusted
+   * Qualified Education Expenses Worksheet lines 2a-2b). When omitted, the
+   * sum of 1098-T box 5 is used.
+   */
+  taxFreeAssistance?: number
+  /**
+   * Refunds of 2025 qualified education expenses received in 2025, or in
+   * 2026 before filing (Adjusted Qualified Education Expenses Worksheet
+   * line 2c).
+   */
+  refunds?: number
+  /** Form 8863 line 23: AOTC claimed for this student for any 4 prior tax years. */
+  aotcClaimedFourPriorYears?: boolean
+  /**
+   * Form 8863 line 24: enrolled at least half-time for at least one academic
+   * period beginning in 2025 in a program leading to a postsecondary
+   * credential.
+   */
+  enrolledAtLeastHalfTime?: boolean
+  /** Form 8863 line 25: completed the first 4 years of postsecondary education before 2025. */
+  completedFirstFourYears?: boolean
+  /** Form 8863 line 26: convicted of a felony drug offense before the end of 2025. */
+  felonyDrugConviction?: boolean
+}
+
+/**
+ * Form 1098-T (Tuition Statement) from one educational institution, plus the
+ * institution details Form 8863 line 22 asks for.
+ */
+export interface F1098t {
+  /** Filer's (institution's) name. */
+  institutionName: string
+  /** Institution's address (number and street, city, state and ZIP code). */
+  institutionAddress?: string
+  /** Filer's employer identification number, needed to claim the AOTC. */
+  institutionEin?: string
+  /** Box 1: payments received for qualified tuition and related expenses. */
+  paymentsReceived?: number
+  /** Box 5: scholarships or grants. */
+  scholarshipsOrGrants?: number
+  /** Box 7: box 1 includes amounts for an academic period beginning January-March 2026. */
+  includesNextYearAcademicPeriod?: boolean
+  /** Box 8: at least half-time student. */
+  atLeastHalfTimeStudent?: boolean
+  /** Box 9: graduate student. */
+  graduateStudent?: boolean
+  /**
+   * Form 8863 line 22(2): the student received this Form 1098-T for 2025.
+   * Treated as true when omitted.
+   */
+  received2025?: boolean
+  /** Form 8863 line 22(3): the student received a 2024 Form 1098-T with box 7 checked. */
+  received2024WithBox7?: boolean
+}
+
+/**
+ * Answers to the Form 8863 line 7 questions, which decide whether a filer
+ * under age 24 at the end of 2025 can take the refundable part of the AOTC.
+ * Only asked when the filer is under 24 and not filing jointly.
+ */
+export interface EducationCreditQuestions {
+  /** Full-time student for any part of 5 calendar months of 2025. */
+  fullTimeStudent?: boolean
+  /** Earned income was less than one-half of the filer's support. */
+  earnedIncomeLessThanHalfSupport?: boolean
+  /** At least one of the filer's parents was alive at the end of 2025. */
+  parentAlive?: boolean
 }
 
 /**
@@ -1129,6 +1229,8 @@ export interface Information<D = Date> {
    * One entry per student. A student may claim AOTC or LLC, not both.
    */
   educationExpenses?: EducationExpenses[]
+  /** Form 8863 line 7 answers (refundable AOTC for filers under 24). */
+  educationCreditQuestions?: EducationCreditQuestions
   /**
    * Sales of business property for Form 4797.
    * Each entry represents a single sale or exchange of property used in a
@@ -1229,3 +1331,4 @@ export type EditF3921Action = ArrayItemEditAction<F3921>
 export type EditScheduleK1Form1065Action =
   ArrayItemEditAction<ScheduleK1Form1065>
 export type EditCreditAction = ArrayItemEditAction<Credit>
+export type EditEducationExpensesAction = ArrayItemEditAction<EducationExpenses>
