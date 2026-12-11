@@ -49,7 +49,9 @@ export default class ScheduleA extends F1040Attachment {
 
   l2 = (): number => this.f1040.l11b()
 
-  l3 = (): number => this.l2() * 0.075
+  // With a negative AGI, 7.5% of it would be negative and line 4 would be
+  // more than the expenses paid on line 1.
+  l3 = (): number => Math.max(0, this.l2() * 0.075)
 
   l4 = (): number => Math.max(0, this.l1() - this.l3())
 

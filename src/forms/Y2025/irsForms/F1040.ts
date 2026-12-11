@@ -513,7 +513,9 @@ export default class F1040 extends F1040Base {
 
   l10 = (): number | undefined => this.schedule1.to1040Line10()
 
-  l11a = (): number => Math.max(0, this.l9() - (this.l10() ?? 0))
+  // AGI can be negative, for example with large business losses. Taxable
+  // income (line 15) has its own floor at zero.
+  l11a = (): number => this.l9() - (this.l10() ?? 0)
   l11b = (): number => this.l11a()
 
   l12aSelfDependent = (): boolean =>
