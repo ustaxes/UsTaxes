@@ -7,10 +7,15 @@ open-source tax engines:
 - [PSL Tax-Calculator](https://github.com/PSLmodels/Tax-Calculator)
 
 It computes a fixed set of 2025 returns in all three engines. A UsTaxes
-value is flagged only when **both oracles agree with each other** and
-UsTaxes differs from them. When the two oracles disagree or one is not
-comparable, that field is unjudged, not a match. Missing or non-finite
-required outputs fail the run.
+value is flagged when **both oracles agree with each other** and UsTaxes
+differs from them, or when the oracles disagree and UsTaxes is outside the
+range they span (it disagrees with both). Otherwise a field where the oracles
+disagree, or only one is comparable, is unjudged, not a match.
+
+Errors are split by who caused them. UsTaxes rejecting a return, throwing,
+or returning a non-finite amount is a UsTaxes finding. The runner failing to
+map an input or find a form or line, or an oracle returning a missing or
+non-finite amount, is a harness failure (exit 5).
 
 The checked-in `expectations/y2025.json` records the discrepancies present
 on master at `baseline_revision`. Each entry records a scenario ID, a hash of
@@ -23,29 +28,56 @@ values on the same return (an EITC fix moves the EITC on a return waived for
 Schedule C); re-confirm those by hand. `known_issues.py` contains the issue
 descriptions and tracking links.
 
-The file also records a ceiling on unjudged fields per field. If more fields
-go unjudged than that, for example because an engine upgrade or an adapter
-bug makes the oracles disagree, the run fails even though no single field
-was judged wrong.
+The file also lists exactly which fields of which returns are unjudged.
+Whether a field is unjudged depends only on the oracles, their adapters and
+the corpus, never on UsTaxes. So a field unjudged on a return where it isn't
+recorded (an engine upgrade or adapter bug making the oracles disagree) is a
+harness failure, even though no single field was judged wrong. Recording
+identities rather than counts means a field can't stop being judged on one
+return while starting on another without notice.
 
-The `Oracle` workflow is advisory, not a required check. When the corpus run
-has findings, or with `--strict` something recorded may be fixed, the job
-still passes but shows a warning, puts the report in its job summary and
-uploads it as the `oracle-report` artifact. A harness failure (a crash, a
-broken engine install, a runner that won't load), a failing harness unit
-test or a runner type error fails the job. The workflow runs on pull
-requests, on pushes to master and weekly. On a pull request GitHub tests the
-PR merged into master, so an unchanged PR can get a different result after
-master moves.
+The `Oracle` workflow is advisory about UsTaxes, not a required check. When
+the corpus run has findings (exit 3), or with `--strict` something recorded
+may be fixed (exit 4), the job still passes but shows a warning, puts the
+report in its job summary and uploads it as the `oracle-report` artifact. A
+harness failure fails the job: exit 5 (see above), any other non-zero exit (a
+crash, a broken engine install, a runner that won't load), a failing harness
+unit test, or a runner type or lint error. CI sets `ORACLE_REQUIRE_ENGINES=1`
+so the engine and runner unit tests fail rather than skip. The workflow runs
+on pull requests and pushes to master that touch the paths it lists, on
+demand, and weekly (to catch what the path filter misses and drift in the
+unpinned CI environment). On a pull request GitHub tests the PR merged into
+master, so an unchanged PR can get a different result after master moves.
 
-When fixing a known issue, run `run.py --update-expectations` on the fix.
-It only removes: waivers no return used, waived fields that now match, and
-unjudged ceilings above the current count. It never adds or changes a
-waiver. Re-confirm any changed values by hand. Once no entries refer to an
-issue, remove it from `known_issues.py` too (the unit tests check this). Add
-new expectations only for an independently confirmed issue, not just to
-silence the warning. `--random` inputs get no waivers unless one matches a
-recorded corpus case exactly, which happens only with `--seed 2025`.
+### Maintaining the expectations
+
+When fixing a known issue, run `run.py --update-expectations` on the fix. It
+only removes: waivers no return used (including a waiver whose anchor value
+changed, so a partly fixed return becomes unexplained), waived fields that
+no longer mismatch (they match, or the oracles now disagree), and recorded
+unjudged fields that are now judged. It never adds a waiver and never
+changes a recorded value. It refuses to write anything if the run has
+harness errors, findings or a failed shrink, so a broken run can't delete
+reviewed waivers. Once no entries refer to an issue, remove it from
+`known_issues.py` too (the unit tests check this).
+
+To waive returns, first confirm by hand that a known issue explains every
+mismatching field. One way is a counterfactual run: remove the cause from
+the input (e.g. zero the self-employment income) and check that UsTaxes then
+matches both oracles. Then record them at their current values:
+
+```sh
+oracle/.venv/bin/python oracle/run.py --record schedule-c-not-on-return r2025-00042 b2025-S/niit+1
+```
+
+`--record` writes every field that mismatches now, the input digest (SHA-256
+of the normalized scenario as compact JSON with sorted keys) and the anchor
+(the first mismatching field in `FIELDS` order), replacing any existing
+waiver for those returns. Add expectations only for an independently
+confirmed issue, not just to silence the warning. `baseline_revision` is the
+master commit the file was first recorded against; neither command changes
+it. `--random` inputs get no waivers unless one matches a recorded corpus
+case exactly, which happens only with `--seed 2025`.
 
 ## Setup
 
@@ -66,19 +98,23 @@ oracle/.venv/bin/python oracle/run.py
 ```
 
 This runs the checked-in 2025 corpus and writes `oracle/out/report.md` and
-`oracle/out/results-2025.json`. It takes a few minutes, and longer when many
-returns need shrinking. The report is written before shrinking and again
-after it, so a failure while shrinking doesn't lose the main results.
+`oracle/out/results-2025.json`. Shrinking many returns makes it take longer.
+Any earlier report is deleted at the start. The report is written before
+shrinking and again after it, so a failure while shrinking doesn't lose the
+main results.
 
-Exit status:
+Exit status (the first that applies):
 
-- `0`: no findings.
-- `3`: findings. A return is unexplained, or (on the corpus) more fields
-  went unjudged than the recorded ceiling.
-- `4`: only with `--strict`. Something recorded matched nothing and may be
-  fixed.
-- Anything else means the harness itself failed (`1` for an uncaught
-  exception, `2` for bad arguments).
+- `5`: the harness or an oracle failed on some returns, or (on the corpus) a
+  field went unjudged on a return where it isn't recorded.
+- `3`: findings. A return is unexplained.
+- `4`: only with `--strict`. Something recorded may be fixed: a known issue
+  or waiver matched nothing, a waived field no longer mismatches, or a
+  recorded unjudged field is now judged. `--update-expectations` and
+  `--record` turn this off.
+- `0`: none of the above.
+- Anything else also means the harness itself failed (`1` for an uncaught
+  exception or a failed shrink, `2` for bad arguments).
 
 The report starts with the UsTaxes branch and commit, the engine versions,
 and the Python and Node versions. Then come:
@@ -88,10 +124,10 @@ and the Python and Node versions. Then come:
 - a known-issues table. Its count is the returns whose only mismatches are
   that issue's recorded ones. An issue that matched no return is flagged
   _matched nothing — fixed?_, and the report lists each recorded expectation
-  that no return used and each waived field that now matches. On the full
-  corpus, `--strict` fails on any of these;
-- unjudged fields per field, split by why there was no consensus, against
-  the recorded ceiling;
+  that no return used and each waived field that no longer mismatches. On
+  the full corpus, `--strict` fails on any of these;
+- unjudged fields per field, split by why there was no consensus, with how
+  many are recorded, which are new and which are now judged;
 - each failing group, keyed by the **first unexpected** field in dependency
   order, with examples reduced while their first unexpected field keeps the
   same name. A reduced input has no waiver, so its example can show a known
@@ -103,9 +139,10 @@ Options:
 - `--examples N` sets how many unexplained returns to shrink per group
   (default 3). With `0` nothing is shrunk and the report shows up to three
   unreduced examples per group.
-- `--strict` also fails (exit 4) when a known issue, recorded expectation or
-  waived field matched nothing, or an unjudged ceiling can drop.
-- `--update-expectations` prunes `expectations/` after the run (see above).
+- `--strict` also fails (exit 4) when something recorded may be fixed (see
+  the exit status above).
+- `--update-expectations` prunes `expectations/` after a clean run, and
+  `--record ISSUE ID...` waives confirmed returns (see above).
 - `--random N --seed S` uses N fresh random returns instead of the corpus,
   for exploring beyond the fixed set.
 - `--ustaxes-root PATH` tests a different checkout or worktree, such as an
@@ -123,7 +160,9 @@ Options:
 `corpus/y2025.json` holds 1,264 returns, one per line:
 
 - **264 threshold returns** (`b2025-…`), from `boundaries.py`. Each targets a
-  point where a rule changes and sits at that point and $1 either side:
+  point where a rule changes and sits at the statutory point and $1 either
+  side (where the IRS uses a table, such as the EIC table's $50 bands, or
+  rounds a computed limit, the $1 offsets test less):
   every ordinary bracket, the $100,000 Tax Table edge, the 0%→15% and
   15%→20% capital gain breakpoints, NIIT and Additional Medicare thresholds,
   the capital loss limit, Social Security base amounts, EITC phase-in end and
@@ -131,18 +170,23 @@ Options:
   investment income limit (HOH, one child), CTC phase-out, the $2,500 ACTC
   earned-income floor, the Social Security wage base, the senior deduction
   phase-out, and age edges (64/65, and 24/25 and 64/65 for childless EITC).
-  Age edges have no amount, so each is one return: 86 targets × 3 + 6 = 264.
+  Age edges have no amount, so each is one return.
   Most threshold values are read from PolicyEngine's parameters; the Tax
   Table edge, capital loss limits, ACTC floor and senior deduction constants
   are hard-coded. A wrong parameter there would only move a test point off
   the exact edge; it can't produce a false finding. While Schedule C income
-  is dropped (`schedule-c-not-on-return`), the targets with self-employment
-  income are all waived and test nothing.
+  is dropped (`schedule-c-not-on-return`), the 3 returns targeting the wage
+  base with self-employment income are waived; their waivers still catch any
+  field that starts mismatching, but they don't test the target.
 - **1,000 random returns** (`r2025-…`, seed 2025) for broad coverage.
 
 The run reads this file rather than regenerating it, so results don't shift
-when the generator or Python's `random` changes. Two runs on the same
-commit produce identical `results-2025.json`. Rebuild it only to change the
+when the generator or Python's `random` changes. Every return is validated
+on load (`scenarios.validate_scenario`), and a unit test checks that the
+random returns are exactly what the generator produces. Two runs on the same
+commit in the same environment produce identical `results-2025.json`; the
+Python packages are locked, but CI's runner image and the Node and Python
+patch versions are not. Rebuild it only to change the
 test set on purpose, and review the diff:
 
 ```sh
@@ -162,7 +206,7 @@ oracle/.venv/bin/python oracle/corpus.py --year 2025
 | `compare.py`        | Field list, rounding, tolerances, consensus and root-cause logic |
 | `known_issues.py`   | Known UsTaxes bugs that a run tolerates                          |
 | `run.py`            | Command-line entry point, report and exit status                 |
-| `expectations/`     | Recorded waivers and unjudged ceilings, per year                 |
+| `expectations/`     | Recorded waivers and unjudged fields, per year                   |
 | `test_oracle.py`    | Unit tests of the harness (run in CI before the corpus)          |
 | `tsconfig.json`     | Type-checks the runner: `npx tsc -p oracle`                      |
 
@@ -174,7 +218,7 @@ oracle/.venv/bin/python oracle/corpus.py --year 2025
 | `taxable_ss`            | 1040 line 6b                                         |
 | `agi`                   | 1040 line 11a                                        |
 | `standard_deduction`    | 1040 line 12e                                        |
-| `senior_deduction`      | 1040 line 13b (Schedule 1-A)                         |
+| `senior_deduction`      | 1040 line 13b (Schedule 1-A total; see below)        |
 | `qbid`                  | 1040 line 13a                                        |
 | `taxable_income`        | 1040 line 15                                         |
 | `regular_tax`           | 1040 line 16                                         |
@@ -199,7 +243,11 @@ IRS uses lookup tables there while both oracles use exact formulas:
 
 `net_income_tax` allows $25 because it can carry both table offsets at once.
 The two oracles must agree with each other within the same tolerance to form
-a consensus.
+a consensus. When they don't, UsTaxes is still a mismatch if it is more than
+the tolerance outside the range they span.
+
+Line 13b is the Schedule 1-A total. It equals the senior deduction because no
+tips, overtime or car-loan interest inputs are generated.
 
 ## Scope
 
@@ -219,6 +267,22 @@ A scenario includes only facts that all three engines represent the same way:
 PolicyEngine's take-up flags are pinned: EITC claimed, no Marketplace
 coverage (so no premium tax credit). Tax-Calculator's random EITC and ACTC
 take-up is turned off.
+
+### Known oracle disagreements
+
+All 65 recorded unjudged fields in 2025 come from two Tax-Calculator 6.8.5
+behaviours. The adapters don't correct for them, since patching an oracle's
+output would make it less independent:
+
+- **CTC phase-out rounding.** Tax-Calculator reduces the credit by 5% of the
+  raw excess income; the form (and UsTaxes and PolicyEngine) rounds the
+  excess up to the next $1,000 first. E.g. HOH at $220,925 AGI: 1,154 vs
+  1,150. This leaves `nonrefundable_ctc_odc` (and often `net_income_tax`)
+  unjudged in the phase-out range, including the `ctc-phase-out` threshold
+  returns. UsTaxes is still a mismatch there if it is outside both values.
+- **Childless MFS EITC.** Tax-Calculator allows the EITC for married filing
+  separately with no qualifying child; the law (and the other two) don't.
+  This leaves `eitc` and `net_income_tax` unjudged on those returns.
 
 The runner and generator also accept 2020–2024 (`--year 2024 --random 500`).
 Those years' forms ignore self-employment and unemployment inputs, so the

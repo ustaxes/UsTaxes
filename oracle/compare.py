@@ -19,8 +19,9 @@ FIELDS = [
     "regular_tax",
     "amt",
     "nonrefundable_ctc_odc",
-    # EITC before ACTC: Schedule 8812 Part II-B compares Social Security
-    # tax withheld against the EITC, so a wrong EITC shows up in ACTC too.
+    # EITC before ACTC: with three or more children, Schedule 8812 Part II-B
+    # compares withheld Social Security, Medicare and Additional Medicare tax
+    # plus half of SE tax against the EITC, so a wrong EITC shows up in ACTC.
     "eitc",
     "actc",
     "additional_medicare",
@@ -37,6 +38,15 @@ FIELDS = [
 # tolerance only absorbs two engines rounding the same cents differently.
 BASE_TOL = 1.0
 TABLE_TOL = 12.0
+# The Tax Table covers taxable income under this amount.
+TAX_TABLE_LIMIT = 100_000
+
+# FieldResult.judgment values.
+MATCH = "match"
+MISMATCH = "mismatch"
+OUTSIDE_BOTH = "outside both oracles"
+ORACLES_DIFFER = "oracles differ"
+NO_SECOND_ORACLE = "no second comparable oracle"
 
 
 def dollars(v: Any) -> float:
@@ -53,7 +63,7 @@ def uses_tax_table(scenario: dict[str, Any], taxable_income: float) -> bool:
     Dividends and Capital Gain Tax Worksheet taxes an ordinary-income portion
     under $100,000 (its line 22 uses the Tax Table too).
     """
-    if taxable_income < 100_000:
+    if taxable_income < TAX_TABLE_LIMIT:
         return True
     inc = scenario["income"]
     # Net capital gain (Schedule D: the smaller of lines 15 and 16, if both
@@ -62,7 +72,7 @@ def uses_tax_table(scenario: dict[str, Any], taxable_income: float) -> bool:
     long_term = inc["longTermGain"] + inc["capGainDistributions"]
     net_capital_gain = max(0, long_term + min(0, inc["shortTermGain"]))
     preferential = min(taxable_income, inc["qualifiedDividends"] + net_capital_gain)
-    return preferential > 0 and taxable_income - preferential < 100_000
+    return preferential > 0 and taxable_income - preferential < TAX_TABLE_LIMIT
 
 
 def tolerance(field: str, table: bool) -> float:
@@ -76,13 +86,21 @@ def tolerance(field: str, table: bool) -> float:
     return BASE_TOL
 
 
-@dataclass
+@dataclass(frozen=True)
 class FieldResult:
+    """One field of one return.
+
+    `unjudged` depends only on the oracles: they disagree, or only one is
+    comparable. It is what the unjudged ceiling counts. When both oracles
+    are present but disagree, UsTaxes is still a mismatch if it is outside
+    the range they span (plus the tolerance): it disagrees with both.
+    """
+
     field: str
     ustaxes: float
     pe: float | None
     tc: float
-    consensus: float | None  # None when the field is unjudged
+    consensus: float | None  # None when the oracles don't agree
     tol: float
 
     @property
@@ -90,26 +108,46 @@ class FieldResult:
         return self.consensus is None
 
     @property
-    def judgment(self) -> str:
-        if self.unjudged:
-            return "no second comparable oracle" if self.pe is None else "oracles differ"
-        return "mismatch" if self.mismatch else "match"
+    def outside_both(self) -> bool:
+        if self.consensus is not None or self.pe is None:
+            return False
+        lo, hi = min(self.pe, self.tc), max(self.pe, self.tc)
+        return not lo - self.tol <= self.ustaxes <= hi + self.tol
 
     @property
     def mismatch(self) -> bool:
-        return self.consensus is not None and abs(self.ustaxes - self.consensus) > self.tol
+        if self.consensus is None:
+            return self.outside_both
+        return abs(self.ustaxes - self.consensus) > self.tol
+
+    @property
+    def judgment(self) -> str:
+        if self.consensus is not None:
+            return MISMATCH if self.mismatch else MATCH
+        if self.pe is None:
+            return NO_SECOND_ORACLE
+        return OUTSIDE_BOTH if self.outside_both else ORACLES_DIFFER
 
 
 @dataclass
 class ScenarioResult:
+    """A compared return, or an error and no fields.
+
+    `harness` marks an error the harness or an oracle caused (the runner
+    could not map the input or read a line, or an oracle returned an invalid
+    amount), as opposed to UsTaxes rejecting, crashing on, or returning an
+    invalid amount for the return. Harness errors fail the run outright.
+    """
+
     scenario: dict[str, Any]
     error: Optional[str]
     fields: list[FieldResult]
+    harness: bool = False
 
     @property
     def root(self) -> Optional[str]:
         if self.error:
-            return "ERROR"
+            return "HARNESS" if self.harness else "ERROR"
         for f in self.fields:
             if f.mismatch:
                 return f.field
@@ -122,6 +160,8 @@ def compare(
     pe: dict[str, Any],
     tc: dict[str, Any],
 ) -> ScenarioResult:
+    if "harness_error" in u:
+        return ScenarioResult(scenario, f"runner: {u['harness_error']}", [], harness=True)
     if "error" in u:
         return ScenarioResult(scenario, f"UsTaxes: {u['error']}", [])
 
@@ -131,21 +171,28 @@ def compare(
         except ValueError as exc:
             raise ValueError(f"{engine} {field}: {exc}") from exc
 
+    # Validate all required outputs even when the other oracles disagree.
+    # In particular, JSON.stringify serializes NaN or infinity as null.
+    # An invalid oracle amount is a harness failure; an invalid UsTaxes
+    # amount is a UsTaxes finding.
     try:
-        # Validate all required outputs even when the other oracles disagree.
-        # In particular, JSON.stringify serializes NaN or infinity as null.
-        uv = {f: amount("UsTaxes", f, u.get(f)) for f in FIELDS}
         pv = {f: amount("PolicyEngine", f, pe.get(f)) for f in FIELDS}
         tv = {f: amount("Tax-Calculator", f, tc.get(f)) for f in FIELDS}
         extra_refundable = pe.get("_other_refundable")
         amount("PolicyEngine", "_other_refundable", extra_refundable)
+    except ValueError as exc:
+        return ScenarioResult(scenario, str(exc), [], harness=True)
+    try:
+        uv = {f: amount("UsTaxes", f, u.get(f)) for f in FIELDS}
     except ValueError as exc:
         return ScenarioResult(scenario, str(exc), [])
 
     # PolicyEngine sometimes imputes credits outside our scope. A single
     # comparable oracle is not enough to judge the bottom line.
     pe_extra = abs(extra_refundable) > 1
-    # Tolerances key off Tax-Calculator's (unrounded) taxable income.
+    # Tolerances key off Tax-Calculator's (unrounded) taxable income: an
+    # oracle value, so the tolerance can't depend on the UsTaxes result
+    # being judged, and Tax-Calculator's is the one always comparable.
     table = uses_tax_table(scenario, tc["taxable_income"])
     results = []
     for f in FIELDS:

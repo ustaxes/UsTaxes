@@ -7,7 +7,10 @@
  * <in.json> is {"year": 2025, "ssWageBase": 176100, "scenarios": [...]},
  * with scenarios as produced by oracle/scenarios.py (income not sparse).
  * <out.json> maps scenario id to the comparison fields (see FIELDS in
- * oracle/compare.py), or to {"error": "..."} if UsTaxes rejected or threw.
+ * oracle/compare.py), to {"error": "..."} if UsTaxes rejected the return,
+ * threw, or returned an invalid amount (a UsTaxes finding), or to
+ * {"harness_error": "..."} if the runner itself could not map the input or
+ * find a form or line (a harness failure, whatever UsTaxes does).
  */
 
 import { readFileSync, writeFileSync } from 'fs'
@@ -25,11 +28,15 @@ import {
   PlanType1099
 } from 'ustaxes/core/data'
 import { isLeft } from 'ustaxes/core/util'
-// Type only (erased at run time). Typing the attachments the runner reads
-// against Y2025 means `tsc -p oracle` fails if one is renamed, instead of
-// the read silently becoming 0.
+// Types only (erased at run time). The first line name of every read below
+// is checked against Y2025's F1040 and Schedule 2, and create1040's call and
+// result against Y2025's signature, so `tsc -p oracle` fails if Y2025
+// renames one. Other years' modules are cast to these types; their older
+// line names are not checked.
 import type F1040Y2025 from 'ustaxes/forms/Y2025/irsForms/F1040'
-type Create1040 = (info: Information, assets: []) => unknown
+import type { create1040 as create1040Y2025 } from 'ustaxes/forms/Y2025/irsForms/Main'
+type Create1040 = typeof create1040Y2025
+type Schedule2Y2025 = F1040Y2025['schedule2']
 
 // Each year's F1040 is its own class; the runner reads lines by name. Only
 // the requested year's forms are loaded, so a problem in another year's
@@ -43,12 +50,20 @@ const MAIN_MODULES: Record<number, string> = {
   2025: 'ustaxes/forms/Y2025/irsForms/Main'
 }
 
-const loadCreate1040 = (year: number): ((info: Information) => unknown) => {
+const loadCreate1040 = (year: number): Create1040 => {
   // Resolved through tsconfig-paths at run time (see oracle/engines.py).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const mod = require(MAIN_MODULES[year]) as { create1040: Create1040 }
-  return (info) => mod.create1040(info, [])
+  return mod.create1040
 }
+
+/** An error the runner caused, not UsTaxes: reported as a harness failure. */
+const harnessError = (message: string): Error =>
+  Object.assign(new Error(message), { harness: true })
+const isHarnessError = (e: unknown): boolean =>
+  e instanceof Error && (e as { harness?: unknown }).harness === true
+const messageOf = (e: unknown): string =>
+  e instanceof Error ? e.message : String(e)
 
 // Mirrors the scenario format documented in oracle/scenarios.py.
 interface PersonFacts {
@@ -90,7 +105,10 @@ let TAX_YEAR = 0
 let SS_WAGE_BASE = 0
 
 // Born on 1 July so the age at 31 December of the tax year is exactly `age`.
-const dob = (age: number): Date => new Date(TAX_YEAR - age, 6, 1)
+const dob = (age: number): Date => {
+  if (!Number.isInteger(age)) throw harnessError(`invalid age ${String(age)}`)
+  return new Date(TAX_YEAR - age, 6, 1)
+}
 
 const address = {
   address: '1 Main St',
@@ -123,7 +141,7 @@ const w2 = (role: PersonRole.PRIMARY | PersonRole.SPOUSE, wages: number) => {
 const BASIS = 100000
 const basisFor = (gain: number): number => Math.max(BASIS, -gain)
 
-export const toInformation = (s: Scenario): Information => {
+const toInformation = (s: Scenario): Information => {
   const inc = s.income
   const fs = FilingStatus[s.filingStatus]
   const P = PersonRole.PRIMARY
@@ -285,17 +303,23 @@ export const toInformation = (s: Scenario): Information => {
 }
 
 /**
- * Calls the first of `names` that `obj` has as a method. Line names move
- * between years (l11 vs l11a, l27 vs l27a), so each read lists them all.
- * A missing form throws, and so does a form that has none of the names, so a
- * renamed form or line fails loudly instead of comparing as 0. A line that
+ * Calls the first of `first, ...older` that `obj` has as a method. `first`
+ * is the Y2025 name, checked by `tsc`; `older` are earlier years' names for
+ * the same line (l11 vs l11a, l27 vs l27a). A missing form, or a form with
+ * none of the names, is a harness error, so a rename fails the run instead
+ * of comparing as 0. A non-finite amount is a UsTaxes error. A line that
  * returns undefined is an intentionally blank tax line and reads as 0.
  */
-const line = (obj: unknown, ...names: string[]): number => {
-  if (obj === undefined || obj === null) {
-    throw new Error(`no form to read ${names.join('/')} from`)
+const line = <T extends object>(
+  obj: T | undefined,
+  first: keyof T & string,
+  ...older: string[]
+): number => {
+  const names = [first, ...older]
+  if (obj === undefined) {
+    throw harnessError(`no form to read ${names.join('/')} from`)
   }
-  const o = obj as Record<string, unknown>
+  const o = obj as unknown as Record<string, unknown>
   for (const name of names) {
     const fn = o[name]
     if (typeof fn === 'function') {
@@ -309,63 +333,70 @@ const line = (obj: unknown, ...names: string[]): number => {
       return v
     }
   }
-  throw new Error(`no ${names.join('/')} on ${String(o.constructor.name)}`)
+  throw harnessError(`no ${names.join('/')} on ${String(o.constructor.name)}`)
 }
 
-/** Like `line`, for lines that only exist in some years (reads 0 when absent). */
-const optionalLine = (obj: unknown, name: string): number => {
-  const fn = (obj as Record<string, unknown> | undefined)?.[name]
-  return typeof fn === 'function' ? line(obj, name) : 0
+/** `line` for pre-2024 forms, whose names can't be checked against Y2025. */
+const untypedLine = (obj: unknown, name: string): number =>
+  line(obj as Record<string, unknown> | undefined, name)
+
+interface OtherTaxes {
+  amt: number
+  seTax: number
+  addlMedicare: number
+  niit: number
 }
 
 /**
- * Schedule 2 lines for the taxes read from it: what actually reaches Form
- * 1040, so a form that is computed but not carried to Schedule 2 still shows
- * up. Line 4 sums both spouses' Schedule SE. Y2020 has no separate lines for
- * these (its forms leave AMT and SE tax as TODOs), so it reads the forms.
+ * The taxes read from Schedule 2: what actually reaches Form 1040, so a
+ * form that is computed but not carried to Schedule 2 still shows up. Line
+ * 4 sums both spouses' Schedule SE. AMT moved from line 1 to line 2 in 2024
+ * (2021-2023 line 2 is a different tax, so the years can't share one read).
  */
-const SCHEDULE2_LINES: Record<number, Record<string, string> | undefined> = {
-  2021: { amt: 'l1', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
-  2022: { amt: 'l1', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
-  2023: { amt: 'l1', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
-  2024: { amt: 'l2', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
-  2025: { amt: 'l2', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' }
-}
-
-const otherTaxes = (
-  f: F1040Y2025
-): { amt: number; seTax: number; addlMedicare: number; niit: number } => {
-  const lines = SCHEDULE2_LINES[TAX_YEAR]
-  if (lines === undefined) {
-    // These attachments are optional on Y2020's F1040: absent reads as 0.
-    const old = f as unknown as Record<string, unknown>
-    const attached = (obj: unknown, name: string) =>
-      obj === undefined ? 0 : line(obj, name)
+const otherTaxes = (f: F1040Y2025): OtherTaxes => {
+  if (TAX_YEAR >= 2024) {
+    const s2: Schedule2Y2025 = f.schedule2
     return {
-      amt: attached(old.f6251, 'l11'),
-      seTax: attached(old.scheduleSE, 'l12'),
-      addlMedicare: attached(old.f8959, 'l18'),
-      niit: attached(old.f8960, 'l17')
+      amt: line(s2, 'l2'),
+      seTax: line(s2, 'l4'),
+      addlMedicare: line(s2, 'l11'),
+      niit: line(s2, 'l12')
     }
   }
+  if (TAX_YEAR >= 2021) {
+    const s2: unknown = f.schedule2
+    return {
+      amt: untypedLine(s2, 'l1'),
+      seTax: untypedLine(s2, 'l4'),
+      addlMedicare: untypedLine(s2, 'l11'),
+      niit: untypedLine(s2, 'l12')
+    }
+  }
+  // Y2020: Schedule 2 lines 1 and 4 are TODO stubs and lines 11-12 don't
+  // exist, so read the forms. Its F1040 has no f6251 or scheduleSE at all
+  // (AMT and SE tax read 0); f8959 and f8960 are always attached.
+  const old = f as unknown as Record<string, unknown>
+  const attached = (obj: unknown, name: string) =>
+    obj === undefined ? 0 : untypedLine(obj, name)
   return {
-    amt: line(f.schedule2, lines.amt),
-    seTax: line(f.schedule2, lines.seTax),
-    addlMedicare: line(f.schedule2, lines.addlMedicare),
-    niit: line(f.schedule2, lines.niit)
+    amt: attached(old.f6251, 'l11'),
+    seTax: attached(old.scheduleSE, 'l12'),
+    addlMedicare: untypedLine(old.f8959, 'l18'),
+    niit: untypedLine(old.f8960, 'l17')
   }
 }
 
 const run = (
-  create1040: (info: Information) => unknown,
-  s: Scenario
+  create1040: Create1040,
+  info: Information
 ): Record<string, number | string> => {
-  const result = create1040(toInformation(s)) as Parameters<typeof isLeft>[0]
+  const result = create1040(info, [])
   if (isLeft(result)) {
     return { error: `validation: ${String(result.left)}` }
   }
-  // Other years' F1040 classes differ; the line reads below go by name.
-  const [f] = result.right as [F1040Y2025]
+  // Typed as Y2025; other years' F1040 classes differ, and their reads go
+  // by name (see `line`).
+  const [f] = result.right
   const { amt, seTax, addlMedicare, niit } = otherTaxes(f)
   const eitc = line(f, 'l27a', 'l27')
   const actc = line(f, 'l28')
@@ -375,7 +406,9 @@ const run = (
     agi: line(f, 'l11a', 'l11'),
     standard_deduction: line(f, 'l12e', 'l12a', 'l12'),
     qbid: line(f, 'l13a', 'l13'),
-    senior_deduction: optionalLine(f, 'l13b'),
+    // Schedule 1-A total; equals the senior deduction because no tips,
+    // overtime or car-loan interest inputs are generated.
+    senior_deduction: TAX_YEAR >= 2025 ? line(f, 'l13b') : 0,
     taxable_income: line(f, 'l15'),
     regular_tax: line(f, 'l16'),
     amt,
@@ -407,20 +440,29 @@ const main = () => {
   const create1040 = loadCreate1040(input.year)
   const out: Record<string, unknown> = {}
   let stacks = 0
+  // The message groups errors in the report; print a few stack traces.
+  const trace = (id: string, e: unknown) => {
+    if (stacks++ < 3) console.error(`${id}:`, e instanceof Error ? e.stack : e)
+  }
   for (const s of input.scenarios) {
+    let info: Information
     try {
-      out[s.id] = run(create1040, s)
+      info = toInformation(s)
     } catch (e) {
-      // The message groups errors in the report; print a few stack traces.
-      const message = e instanceof Error ? e.message : String(e)
-      out[s.id] = { error: `exception: ${message}` }
-      if (stacks++ < 3) {
-        console.error(`${s.id}:`, e instanceof Error ? e.stack : e)
-      }
+      out[s.id] = { harness_error: `input: ${messageOf(e)}` }
+      trace(s.id, e)
+      continue
+    }
+    try {
+      out[s.id] = run(create1040, info)
+    } catch (e) {
+      out[s.id] = isHarnessError(e)
+        ? { harness_error: messageOf(e) }
+        : { error: `exception: ${messageOf(e)}` }
+      trace(s.id, e)
     }
   }
   writeFileSync(outPath, JSON.stringify(out, null, 1))
 }
 
-// Run only as a script, so toInformation can be imported without side effects.
-if (require.main === module) main()
+main()

@@ -2,14 +2,15 @@ import copy
 import importlib.util
 import json
 import math
+import os
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 from unittest import mock
 
+import known_issues
 import run
-from compare import BASE_TOL, FIELDS, TABLE_TOL, compare, dollars, uses_tax_table
+from compare import BASE_TOL, FIELDS, OUTSIDE_BOTH, TABLE_TOL, compare, dollars, uses_tax_table
 from corpus import check, corpus_path, load
 from engines import REPO_ROOT, _pe_situation, _tc_row
 from known_issues import (
@@ -21,18 +22,38 @@ from known_issues import (
     fingerprint,
     load_expectations,
     pruned,
+    recorded,
     stale_fields,
     triage,
+    unjudged_now,
     unjudged_over,
     unjudged_under,
     unused_expectations,
     values,
     write_expectations,
 )
-from scenarios import INCOME_KEYS, normalize, shrink_candidates
+from scenarios import INCOME_KEYS, normalize, random_scenarios, shrink_candidates, sparse, validate_scenario
 
 HAVE_ENGINES = all(importlib.util.find_spec(m) for m in ("policyengine_us", "taxcalc"))
-HAVE_NODE_MODULES = (REPO_ROOT / "node_modules" / "ts-node").exists()
+HAVE_NODE_MODULES = all((REPO_ROOT / "node_modules" / m).exists() for m in ("ts-node", "tsconfig-paths"))
+# CI sets this so the engine and runner tests fail instead of being skipped.
+REQUIRE_ENGINES = os.environ.get("ORACLE_REQUIRE_ENGINES") == "1"
+DIGEST = "0" * 64
+
+
+def needs(available: bool, reason: str):
+    """skipUnless, except that with ORACLE_REQUIRE_ENGINES=1 it fails."""
+    if available or not REQUIRE_ENGINES:
+        return unittest.skipUnless(available, reason)
+
+    def fail(cls):
+        def setUpClass(_cls):
+            raise RuntimeError(f"ORACLE_REQUIRE_ENGINES=1, but {reason}")
+
+        cls.setUpClass = classmethod(setUpClass)
+        return cls
+
+    return fail
 
 
 class CompareCase(unittest.TestCase):
@@ -100,17 +121,56 @@ class WaiverTest(CompareCase):
         self.assertEqual(cases["test"], Triage(known_issue="schedule-c-not-on-return"))
         self.assertEqual(stale_fields(returns, cases, {"test": result}), [("test", "regular_tax")])
 
-        exp = Expectations(returns, {"eitc": 5, "agi": 2}, "abc")
-        new = pruned(exp, cases, {"test": result}, Counter({"eitc": 3, "actc": 9}))
+        exp = Expectations(returns, {"eitc": ("a", "b", "c"), "agi": ("a",)}, "abc")
+        new = pruned(exp, cases, {"test": result}, {"eitc": ("a", "c", "z"), "actc": ("q",)})
         self.assertEqual(list(new.returns), ["test"])
         self.assertEqual(new.returns["test"].fields, {"se_tax": (0, 1400, 1400)})
-        # Ceilings only go down; a field over its ceiling is a failure, not a raise.
-        self.assertEqual(new.unjudged, {"eitc": 3})
+        # Recorded unjudged fields only go away; a newly unjudged one is a
+        # failure, never recorded.
+        self.assertEqual(new.unjudged, {"eitc": ("a", "c")})
+
+    def test_pruning_never_adds_or_changes_a_waiver(self):
+        oracle = self.outputs | {"se_tax": 1400, "regular_tax": 500}
+        expected = Expectation(
+            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+            {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)},
+        )
+        # The anchor still reproduces but a recorded later field changed
+        # value, and another return is unexplained with no waiver at all.
+        changed = self.compare(u=self.outputs | {"regular_tax": 7}, pe=oracle, tc=oracle)
+        other = copy.deepcopy(changed)
+        other.scenario = {**self.scenario, "id": "other"}
+        returns = {"test": expected}
+        results = {"test": changed, "other": other}
+        cases = {sid: triage(r, returns) for sid, r in results.items()}
+        self.assertEqual(cases["test"], Triage("schedule-c-not-on-return", "regular_tax"))
+        new = pruned(Expectations(returns, {}, "abc"), cases, results, {})
+        self.assertEqual(new.returns, {"test": expected})
+
+    def test_record_waives_every_current_mismatch(self):
+        oracle = self.outputs | {"se_tax": 1400, "agi": 9000}
+        result = self.compare(pe=oracle, tc=oracle)
+        new = recorded(Expectations(), 2025, "schedule-c-not-on-return", {"test": result}, ["test"])
+        e = new.returns["test"]
+        self.assertEqual(
+            (e.issue, e.anchor, e.input_digest), ("schedule-c-not-on-return", "se_tax", fingerprint(self.scenario))
+        )
+        self.assertEqual(e.fields, {"se_tax": (0, 1400, 1400), "agi": (0, 9000, 9000)})
+        self.assertEqual(triage(result, new.returns), Triage(known_issue="schedule-c-not-on-return"))
+        errored = compare(self.scenario, {"error": "validation: x"}, oracle, oracle)
+        for issue, results, why in (
+            ("nope", {"test": result}, "unknown issue"),
+            ("schedule-c-not-on-return", {"test": self.compare()}, "nothing mismatches"),
+            ("schedule-c-not-on-return", {"test": errored}, "an error"),
+            ("schedule-c-not-on-return", {}, "missing"),
+        ):
+            with self.subTest(why), self.assertRaises(ValueError):
+                recorded(Expectations(), 2025, issue, results, ["test"])
 
     def test_write_and_load_round_trip(self):
         exp = Expectations(
-            {"a": Expectation("negative-agi-clamped", "d", "agi", {"eitc": (1.0, 0.0, 0.0), "agi": (0.0, -5.0, -5.0)})},
-            {"eitc": 4},
+            {"a": Expectation("negative-agi-clamped", DIGEST, "agi", {"eitc": (1.0, 0.0, 0.0), "agi": (0.0, -5.0, -5.0)})},
+            {"eitc": ("a", "b")},
             "rev",
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -123,24 +183,46 @@ class WaiverTest(CompareCase):
         self.assertEqual(loaded.baseline_revision, "rev")
 
     def test_load_rejects_invalid_entries(self):
-        good = {"issue": "negative-agi-clamped", "input_digest": "d", "anchor": "agi", "fields": {"agi": [0, -5, -5]}}
+        good = {"issue": "negative-agi-clamped", "input_digest": DIGEST, "anchor": "agi", "fields": {"agi": [0, -5, -5]}}
         bad = {
             "unknown issue": good | {"issue": "nope"},
             "unknown field": good | {"fields": {"agi": [0, -5, -5], "agii": [1, 2, 2]}},
             "anchor not first": good | {"anchor": "eitc", "fields": {"agi": [0, -5, -5], "eitc": [1, 0, 0]}},
             "anchor not recorded": good | {"anchor": "eitc"},
             "wrong arity": good | {"fields": {"agi": [0, -5]}},
+            "a string, not a list": good | {"fields": {"agi": "abc"}},
+            "nulls": good | {"fields": {"agi": [None, None, None]}},
+            "bools": good | {"fields": {"agi": [True, 0, 0]}},
+            "not a digest": good | {"input_digest": "d"},
+            "missing digest": {k: v for k, v in good.items() if k != "input_digest"},
         }
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "y2025.json"
             for name, entry in bad.items():
                 with self.subTest(name):
                     path.write_text(json.dumps({"returns": {"x": entry}}))
+                    with self.assertRaisesRegex(ValueError, "for x in"):
+                        load_expectations(2025, path)
+            for unjudged in ({"agi": 0}, {"agi": []}, {"agi": ["b", "a"]}, {"agi": ["a", "a"]}, {"agii": ["a"]}):
+                with self.subTest(unjudged=unjudged):
+                    path.write_text(json.dumps({"returns": {"x": good}, "unjudged": unjudged}))
                     with self.assertRaises(ValueError):
                         load_expectations(2025, path)
-            path.write_text(json.dumps({"returns": {"x": good}, "unjudged": {"agi": 0}}))
-            with self.assertRaises(ValueError):
-                load_expectations(2025, path)
+
+    def test_file_is_loaded_even_with_no_known_issues(self):
+        # Deleting the last known issue must not switch off the unjudged check.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "y2025.json"
+            path.write_text(json.dumps({"returns": {}, "unjudged": {"eitc": ["a"]}}))
+            with mock.patch.object(known_issues, "KNOWN_ISSUES", ()), \
+                    mock.patch.object(known_issues, "expectations_path", lambda year: path):
+                self.assertEqual(load_expectations(2025).unjudged, {"eitc": ("a",)})
+            missing = Path(tmp) / "none.json"
+            with mock.patch.object(known_issues, "expectations_path", lambda year: missing):
+                with self.assertRaises(FileNotFoundError):
+                    load_expectations(2025)  # known issues cover 2025
+                with mock.patch.object(known_issues, "KNOWN_ISSUES", ()):
+                    self.assertIsNone(load_expectations(2025).path)
 
 
 class ToleranceTest(CompareCase):
@@ -168,7 +250,7 @@ class ToleranceTest(CompareCase):
 
     def test_oracles_must_agree_within_the_same_tolerance(self):
         self.assertEqual(self.judge("agi", 0, 50_000, tc_oracle=50_001).judgment, "mismatch")
-        self.assertEqual(self.judge("agi", 0, 50_000, tc_oracle=50_002).judgment, "oracles differ")
+        self.assertEqual(self.judge("agi", 50_001, 50_000, tc_oracle=50_002).judgment, "oracles differ")
 
     def test_tax_table_tolerance(self):
         self.assertEqual(TABLE_TOL, 12.0)
@@ -209,15 +291,28 @@ class OutputValidationTest(CompareCase):
     BAD = (None, float("nan"), float("inf"), "10000", False)
 
     def test_rejects_missing_or_nonfinite_outputs_from_every_engine(self):
-        for engine, label in (("u", "UsTaxes"), ("pe", "PolicyEngine"), ("tc", "Tax-Calculator")):
+        # A bad UsTaxes amount is a UsTaxes finding; a bad oracle amount is
+        # a harness failure.
+        for engine, label, root in (
+            ("u", "UsTaxes", "ERROR"),
+            ("pe", "PolicyEngine", "HARNESS"),
+            ("tc", "Tax-Calculator", "HARNESS"),
+        ):
             for bad in self.BAD + (math.nan,):
                 with self.subTest(engine=engine, bad=bad):
                     result = self.compare(**{engine: self.outputs | {"agi": bad}})
-                    self.assertEqual(triage(result, {}), Triage(unexpected_root="ERROR"))
+                    self.assertEqual(triage(result, {}), Triage(unexpected_root=root))
                     self.assertIn(f"{label} agi", result.error)
             with self.subTest(engine=engine, bad="missing"):
                 result = self.compare(**{engine: {k: v for k, v in self.outputs.items() if k != "agi"}})
-                self.assertEqual(triage(result, {}), Triage(unexpected_root="ERROR"))
+                self.assertEqual(triage(result, {}), Triage(unexpected_root=root))
+
+    def test_runner_errors_are_classified(self):
+        harness = self.compare(u={"harness_error": "no l27a on F1040"})
+        self.assertEqual((harness.root, harness.harness), ("HARNESS", True))
+        for error in ("validation: bad", "exception: boom"):
+            result = self.compare(u={"error": error})
+            self.assertEqual((result.root, result.harness), ("ERROR", False))
 
     def test_rejects_missing_or_nonfinite_other_refundable(self):
         for bad in self.BAD:
@@ -226,6 +321,7 @@ class OutputValidationTest(CompareCase):
                 self.assertIn("PolicyEngine _other_refundable", result.error)
         result = compare(self.scenario, self.outputs, self.outputs, self.outputs)
         self.assertIn("PolicyEngine _other_refundable", result.error)
+        self.assertTrue(result.harness)
 
     def test_net_income_tax_requires_two_comparable_oracles(self):
         u = self.outputs | {"net_income_tax": 100}
@@ -236,9 +332,21 @@ class OutputValidationTest(CompareCase):
         self.assertEqual(triage(self.compare(u=u), {}), Triage(unexpected_root="net_income_tax"))
 
     def test_oracle_disagreement_is_unjudged_not_a_match(self):
-        result = self.compare(tc=self.outputs | {"agi": 20000})
+        result = self.compare(u=self.outputs | {"agi": 10000}, tc=self.outputs | {"agi": 20000})
         self.assertEqual(self.field(result, "agi").judgment, "oracles differ")
         self.assertEqual(triage(result, {}), Triage())
+
+    def test_outside_both_oracles_is_a_mismatch(self):
+        # The oracles differ (0 vs 20,000); UsTaxes at 20,002 is outside
+        # both by more than the $1 tolerance, at 20,001 it is not.
+        for u, judgment, root in ((20_001, "oracles differ", None), (20_002, OUTSIDE_BOTH, "agi"),
+                                  (-1, "oracles differ", None), (-2, OUTSIDE_BOTH, "agi")):
+            with self.subTest(u=u):
+                result = self.compare(u=self.outputs | {"agi": u}, tc=self.outputs | {"agi": 20000})
+                f = self.field(result, "agi")
+                self.assertEqual(f.judgment, judgment)
+                self.assertTrue(f.unjudged)  # still counts as unjudged: that depends only on the oracles
+                self.assertEqual(result.root, root)
 
 
 class VerdictTest(CompareCase):
@@ -267,24 +375,68 @@ class VerdictTest(CompareCase):
         exp = Expectation("negative-agi-clamped", "d", "agi", {"agi": (0, -5, -5)})
         unused = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, {"test": exp}, unjudged={})
         self.assertEqual(run.verdict([unused], True)[0], run.EXIT_MAYBE_FIXED)
-        lower = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, unjudged={"eitc": 3})
+        lower = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, unjudged={"eitc": ("test",)})
         self.assertEqual(run.verdict([lower], True)[0], run.EXIT_MAYBE_FIXED)
         clean = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, unjudged={})
         self.assertEqual(run.verdict([clean], True), (run.EXIT_OK, []))
 
-    def test_more_unjudged_fields_than_recorded_is_a_finding(self):
+    def test_waived_field_that_no_longer_mismatches_fails_with_strict(self):
+        oracle = self.outputs | {"se_tax": 1400}
+        r = self.compare(pe=oracle, tc=oracle)
+        exp = Expectation("schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+                          {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)})
+        cases = self.all_issues() | {"test": triage(r, {"test": exp})}
+        yr = self.year_run({"test": r}, cases, {"test": exp}, unjudged={})
+        self.assertEqual(yr.stale_fields(), [("test", "regular_tax")])
+        self.assertEqual(run.verdict([yr], False)[0], run.EXIT_OK)
+        self.assertEqual(run.verdict([yr], True)[0], run.EXIT_MAYBE_FIXED)
+
+    def test_findings_win_over_maybe_fixed(self):
+        r = self.compare(u=self.outputs | {"agi": 5})
+        # No known issue matched (all stale) and a return is unexplained.
+        yr = self.year_run({"test": r}, {"test": Triage(unexpected_root="agi")}, unjudged={})
+        self.assertTrue(yr.stale())
+        self.assertEqual(run.verdict([yr], True)[0], run.EXIT_FINDINGS)
+
+    def test_harness_errors_win_over_findings(self):
+        bad = self.compare(pe=self.outputs | {"agi": None})
+        finding = self.compare(u=self.outputs | {"agi": 5})
+        results = {"bad": bad, "finding": finding}
+        cases = self.all_issues() | {sid: triage(r, {}) for sid, r in results.items()}
+        yr = self.year_run(results, cases, unjudged={})
+        code, reasons = run.verdict([yr], False)
+        self.assertEqual(code, run.EXIT_HARNESS)
+        self.assertTrue(any("1 unexplained" in reason for reason in reasons), reasons)
+
+    def test_newly_unjudged_field_is_a_harness_failure(self):
         r = self.compare(tc=self.outputs | {"eitc": 900})
         cases = self.all_issues() | {"test": Triage()}
-        self.assertEqual(run.verdict([self.year_run({"test": r}, cases, unjudged={})], False)[0], run.EXIT_FINDINGS)
-        self.assertEqual(run.verdict([self.year_run({"test": r}, cases, unjudged={"eitc": 1})], True)[0], run.EXIT_OK)
-        # Random inputs are not the corpus the ceiling describes.
+        self.assertEqual(run.verdict([self.year_run({"test": r}, cases, unjudged={})], False)[0], run.EXIT_HARNESS)
+        self.assertEqual(
+            run.verdict([self.year_run({"test": r}, cases, unjudged={"eitc": ("test",)})], True)[0], run.EXIT_OK
+        )
+        # Random inputs are not the corpus the record describes.
         random_run = self.year_run({"test": r}, cases, unjudged={}, from_corpus=False)
         self.assertEqual(run.verdict([random_run], False)[0], run.EXIT_OK)
 
+    def test_unjudged_field_moving_to_another_return_is_caught(self):
+        # Same count, different return: a count-based ceiling would miss it.
+        r = self.compare(tc=self.outputs | {"eitc": 900})
+        cases = self.all_issues() | {"test": Triage()}
+        yr = self.year_run({"test": r}, cases, unjudged={"eitc": ("other",)})
+        self.assertEqual(yr.unjudged_over(), {"eitc": ["test"]})
+        self.assertEqual(yr.unjudged_under(), {"eitc": ["other"]})
+        self.assertEqual(run.verdict([yr], False)[0], run.EXIT_HARNESS)
+
+    def test_random_runs_report_no_stale_issues(self):
+        yr = self.year_run({"test": self.compare()}, {"test": Triage()}, unjudged={}, from_corpus=False)
+        self.assertEqual(yr.stale(), [])
+
     def test_unjudged_over_and_under(self):
-        counts = Counter({"eitc": 4, "actc": 1})
-        self.assertEqual(unjudged_over({"eitc": 3}, counts), {"eitc": (4, 3), "actc": (1, 0)})
-        self.assertEqual(unjudged_under({"eitc": 5, "agi": 2}, counts), {"eitc": (4, 5), "agi": (0, 2)})
+        now = {"eitc": ("a", "b", "c"), "actc": ("a",)}
+        self.assertEqual(unjudged_over({"eitc": ("a", "b")}, now), {"eitc": ["c"], "actc": ["a"]})
+        self.assertEqual(unjudged_under({"eitc": ("a", "d"), "agi": ("a",)}, now), {"eitc": ["d"], "agi": ["a"]})
+        self.assertEqual(unjudged_now([self.compare(tc=self.outputs | {"eitc": 900})]), {"eitc": ("test",)})
 
 
 class ShrinkTest(unittest.TestCase):
@@ -322,11 +474,81 @@ class ShrinkTest(unittest.TestCase):
             shrunk = run.shrink(None, 2025, [result(s, "agi")], {}, max_rounds=1)
         self.assertEqual([(root, r.scenario["id"]) for root, r in shrunk], [("agi", "s~round-wagesPrimary")])
 
+    def test_shrink_never_replaces_a_return_with_another_returns_candidate(self):
+        def scenario(sid, wages):
+            return normalize({"id": sid, "filingStatus": "S", "primary": {"age": 40, "blind": False},
+                              "income": {"wagesPrimary": wages, "interest": 55}})
+
+        zero = dict.fromkeys(FIELDS, 0)
+
+        def result(sc, field):
+            return compare(sc, zero | ({field: 1_000} if field else {}), zero | {"_other_refundable": 0}, zero)
+
+        def fake_evaluate(cfg, year, scenarios, tag):
+            # Only t's candidate keeps the root; every candidate of s fixes it.
+            return {c["id"]: result(c, "agi" if c["id"] == "t~no-interest" else None) for c in scenarios}
+
+        s, t = scenario("s", 41_234), scenario("t", 52_345)
+        with mock.patch.object(run, "evaluate", fake_evaluate):
+            shrunk = run.shrink(None, 2025, [result(s, "agi"), result(t, "agi")], {}, max_rounds=3)
+        self.assertEqual(sorted(r.scenario["id"] for _, r in shrunk), ["s", "t~no-interest"])
+
 
 class ScenarioTest(unittest.TestCase):
     def test_normalize_rejects_unknown_income_keys(self):
         with self.assertRaises(ValueError):
             normalize({"id": "x", "income": {"wagesPrimay": 1}})
+
+    def test_validate_scenario(self):
+        base = normalize({"id": "v", "filingStatus": "MFJ", "primary": {"age": 40, "blind": False},
+                          "spouse": {"age": 38, "blind": False}, "dependents": [{"age": 19, "student": True}],
+                          "income": {"wagesPrimary": 50_000, "wagesSpouse": 1, "ordinaryDividends": 10,
+                                     "qualifiedDividends": 10, "shortTermGain": -5}})
+        validate_scenario(base, 2025)
+
+        def change(f):
+            s = copy.deepcopy(base)
+            f(s)
+            return s
+
+        bad = {
+            "unknown status": lambda s: s.update(filingStatus="W"),
+            "MFJ without spouse": lambda s: s.update(spouse=None),
+            "S with spouse": lambda s: s.update(filingStatus="S"),
+            "HOH without dependents": lambda s: s.update(filingStatus="HOH", spouse=None, dependents=[],
+                                                         income={**s["income"], "wagesSpouse": 0}),
+            "MFS with dependents": lambda s: s.update(filingStatus="MFS", spouse=None,
+                                                      income={**s["income"], "wagesSpouse": 0}),
+            "negative spouse age": lambda s: s["spouse"].update(age=-3),
+            "non-int age": lambda s: s["primary"].update(age=40.5),
+            "dependent with no age": lambda s: s.update(dependents=[{"student": False}]),
+            "non-student 19": lambda s: s.update(dependents=[{"age": 19, "student": False}]),
+            "dependent 24": lambda s: s.update(dependents=[{"age": 24, "student": True}]),
+            "negative wages": lambda s: s["income"].update(wagesPrimary=-1),
+            "string amount": lambda s: s["income"].update(interest="lots"),
+            "bool amount": lambda s: s["income"].update(interest=True),
+            "qualified > ordinary": lambda s: s["income"].update(qualifiedDividends=11),
+            "unknown key": lambda s: s.update(dependants=[]),
+        }
+        for name, f in bad.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                validate_scenario(change(f), 2025)
+        single = normalize({"id": "s", "filingStatus": "S", "primary": {"age": 40, "blind": False},
+                            "income": {"wagesSpouse": 5}})
+        with self.assertRaises(ValueError):
+            validate_scenario(single, 2025)  # spouse income without a spouse
+        with self.assertRaises(ValueError):
+            validate_scenario(normalize({**single, "income": {"sePrimary": 5}}), 2024)
+
+    def test_random_scenarios_are_valid(self):
+        for year in (2024, 2025):
+            for s in random_scenarios(300, 7, year):
+                validate_scenario(s, year)
+
+    def test_random_corpus_is_reproducible(self):
+        # The checked-in random returns are exactly what the generator makes.
+        checked_in = [s for s in load(2025) if s["id"].startswith("r2025-")]
+        self.assertEqual(checked_in, [sparse(s) for s in random_scenarios(len(checked_in), 2025, 2025)])
 
     def test_corpus_check_rejects_duplicates_and_truncation(self):
         data = {"year": 2025, "generator": {"random": 2, "seed": 2025, "boundaries": True},
@@ -364,6 +586,12 @@ class CheckedInDataTest(unittest.TestCase):
             with self.subTest(sid):
                 self.assertIn(sid, self.corpus)
                 self.assertEqual(fingerprint(self.corpus[sid]), e.input_digest)
+
+    def test_recorded_unjudged_fields_are_corpus_returns(self):
+        self.assertIsNotNone(self.exp.unjudged)
+        for f, ids in self.exp.unjudged.items():
+            with self.subTest(f):
+                self.assertLessEqual(set(ids), set(self.corpus))
 
     def test_every_known_issue_is_used(self):
         used = {e.issue for e in self.exp.returns.values()}
@@ -433,8 +661,36 @@ class AdapterTest(unittest.TestCase):
         deps = [people[f"p0_dep{i}"] for i in range(4)]
         self.assertEqual([d["age"] for d in deps], [5, 17, 19, 24])
         self.assertTrue(all(d["is_tax_unit_dependent"] for d in deps))
-        self.assertEqual(situation["tax_units"]["tu0"]["filing_status"]["2025"], "JOINT")
-        self.assertEqual(len(situation["tax_units"]["tu0"]["members"]), 6)
+        self.assertEqual([d["is_full_time_student"] for d in deps], [False, False, True, True])
+        tu = {var: v["2025"] if isinstance(v, dict) else v for var, v in situation["tax_units"]["tu0"].items()}
+        self.assertEqual(tu["filing_status"], "JOINT")
+        self.assertEqual(len(tu["members"]), 6)
+        # Pinned take-up and the MFS "lived apart" convention.
+        self.assertEqual((tu["takes_up_eitc"], tu["takes_up_aca_if_eligible"], tu["cohabitating_spouses"]),
+                         (True, False, False))
+        self.assertEqual(situation["households"]["hh0"]["state_code"]["2025"], "TX")
+
+    def test_tax_calculator_age_counts(self):
+        # Every boundary of nu18 / n1820 / n21: ages 17, 18, 20, 21.
+        s = normalize({"id": "ages", "filingStatus": "MFJ", "primary": {"age": 21, "blind": False},
+                       "spouse": {"age": 20, "blind": False},
+                       "dependents": [{"age": 17, "student": False}, {"age": 18, "student": False}]})
+        row = _tc_row(2025, 0, s)
+        self.assertEqual((row["nu18"], row["n1820"], row["n21"], row["elderly_dependents"]), (1, 2, 1, 0))
+
+    def test_filing_status_mapping(self):
+        def scenario(fs):
+            return normalize({"id": fs, "filingStatus": fs, "primary": {"age": 40, "blind": False},
+                              "spouse": {"age": 40, "blind": False} if fs == "MFJ" else None,
+                              "dependents": [{"age": 5, "student": False}] if fs == "HOH" else []})
+
+        for fs, pe, mars, xtot in (("S", "SINGLE", 1, 1), ("MFJ", "JOINT", 2, 2),
+                                   ("MFS", "SEPARATE", 3, 1), ("HOH", "HEAD_OF_HOUSEHOLD", 4, 2)):
+            with self.subTest(fs):
+                situation, _ = _pe_situation(2025, [scenario(fs)])
+                self.assertEqual(situation["tax_units"]["tu0"]["filing_status"]["2025"], pe)
+                row = _tc_row(2025, 0, scenario(fs))
+                self.assertEqual((row["MARS"], row["XTOT"]), (mars, xtot))
 
 
 # Hand-computed 2025 returns (exact rate schedules, no tables).
@@ -458,10 +714,50 @@ GOLDEN = [
         {"taxable_ss": 15_350, "agi": 55_350, "standard_deduction": 34_700, "senior_deduction": 12_000,
          "taxable_income": 8_650, "regular_tax": 865, "net_income_tax": 865},
     ),
+    (
+        # $250,000 wages and $60,000 interest. Additional Medicare: 0.9% of
+        # the $50,000 of wages over $200,000 = $450. NIIT: 3.8% of the smaller
+        # of $60,000 NII and the $110,000 of MAGI over $200,000 = $2,280.
+        {"id": "g-high", "filingStatus": "S", "primary": {"age": 40, "blind": False},
+         "income": {"wagesPrimary": 250_000, "interest": 60_000}},
+        {"agi": 310_000, "additional_medicare": 450, "niit": 2_280, "amt": 0},
+    ),
+    (
+        # $50,000 Schedule C profit. SE tax: 15.3% x 92.35% x $50,000 =
+        # $7,064.78; half is deductible, so AGI = $46,467.61. QBI deduction:
+        # the smaller of 20% x QBI ($46,467.61) and 20% x taxable income
+        # before it ($30,717.61) = $6,143.52. Taxable $24,574.09; tax
+        # 10% x $11,925 + 12% x $12,649.09 = $2,710.39. No EITC at this income.
+        {"id": "g-se", "filingStatus": "S", "primary": {"age": 40, "blind": False},
+         "income": {"sePrimary": 50_000}},
+        {"se_tax": 7_064.78, "agi": 46_467.61, "qbid": 6_143.52, "taxable_income": 24_574.09,
+         "regular_tax": 2_710.39, "eitc": 0, "net_income_tax": 2_710.39},
+    ),
+    (
+        # HOH, $60,000 wages, children 5 and 10. Standard deduction $23,625;
+        # taxable $36,375; tax 10% x $17,000 + 12% x $19,375 = $4,025.
+        # CTC 2 x $2,200 = $4,400: $4,025 non-refundable, and ACTC is the
+        # smaller of the $375 left, 2 x $1,700, and 15% x ($60,000 - $2,500).
+        # EITC is fully phased out. Net: $4,025 - $4,025 - $375 = -$375.
+        {"id": "g-hoh-kids", "filingStatus": "HOH", "primary": {"age": 40, "blind": False},
+         "dependents": [{"age": 5, "student": False}, {"age": 10, "student": False}],
+         "income": {"wagesPrimary": 60_000}},
+        {"agi": 60_000, "standard_deduction": 23_625, "taxable_income": 36_375, "regular_tax": 4_025,
+         "nonrefundable_ctc_odc": 4_025, "actc": 375, "eitc": 0, "net_income_tax": -375},
+    ),
+    (
+        # Single, one child aged 5, $15,000 wages: on the EITC plateau
+        # ($12,730-$23,350), so the maximum $4,328. No tax, so the CTC is all
+        # refundable: the smaller of $2,200, $1,700 and 15% x $12,500.
+        {"id": "g-eitc", "filingStatus": "S", "primary": {"age": 30, "blind": False},
+         "dependents": [{"age": 5, "student": False}], "income": {"wagesPrimary": 15_000}},
+        {"agi": 15_000, "taxable_income": 0, "regular_tax": 0, "nonrefundable_ctc_odc": 0,
+         "eitc": 4_328, "actc": 1_700, "net_income_tax": -6_028},
+    ),
 ]
 
 
-@unittest.skipUnless(HAVE_ENGINES, "PolicyEngine-US and Tax-Calculator are not installed")
+@needs(HAVE_ENGINES, "PolicyEngine-US and Tax-Calculator are not installed")
 class GoldenOracleTest(unittest.TestCase):
     """Both oracles reproduce hand-computed returns, so an adapter bug can't
     hide behind 'oracles differ'."""
@@ -477,10 +773,26 @@ class GoldenOracleTest(unittest.TestCase):
                     with self.subTest(scenario=s["id"], engine=engine, field=name):
                         self.assertAlmostEqual(out[s["id"]][name], value, delta=0.5)
 
+    def test_tax_calculator_claims_every_small_credit(self):
+        # Tax-Calculator's default take-up is random, with a claim probability
+        # that scales with the credit's size, so small credits are the ones it
+        # would drop. Single, one child, $3,000 wages: EITC 34% x $3,000 =
+        # $1,020; ACTC 15% x ($3,000 - $2,500) = $75. Every copy must claim both.
+        from engines import run_taxcalc
 
-@unittest.skipUnless(HAVE_NODE_MODULES and HAVE_ENGINES, "needs node_modules and the oracle engines")
+        scenarios = [normalize({"id": f"t{i}", "filingStatus": "S", "primary": {"age": 30, "blind": False},
+                                "dependents": [{"age": 5, "student": False}], "income": {"wagesPrimary": 3_000}})
+                     for i in range(40)]
+        out = run_taxcalc(2025, scenarios)
+        self.assertEqual({(round(r["eitc"]), round(r["actc"])) for r in out.values()}, {(1_020, 75)})
+
+
+@needs(HAVE_NODE_MODULES and HAVE_ENGINES, "needs node_modules (ts-node, tsconfig-paths) and the oracle engines")
 class UsTaxesRunnerTest(unittest.TestCase):
     """The scenario-to-Information mapping in ustaxes_runner.ts."""
+
+    # Known issue schedule-c-not-on-return: UsTaxes drops Schedule C profit.
+    SCHEDULE_C_BUG = {"g-se"}
 
     @classmethod
     def setUpClass(cls):
@@ -490,6 +802,9 @@ class UsTaxesRunnerTest(unittest.TestCase):
             return {"id": sid, "filingStatus": "S", "primary": {"age": age, "blind": False}, "income": income}
 
         cls.scenarios = [normalize(s) for s, _ in GOLDEN] + [
+            # Invalid on purpose (validate_scenario would reject it): the
+            # runner reports a harness error, not a UsTaxes one.
+            {**normalize(single("bad-age", 40)), "dependents": [{"age": 3.5, "student": False}]},
             normalize(single("age-64", 64, wagesPrimary=30_000)),
             normalize(single("age-65", 65, wagesPrimary=30_000)),
             normalize(single("big-loss", 40, wagesPrimary=40_000, shortTermGain=-150_000)),
@@ -501,14 +816,23 @@ class UsTaxesRunnerTest(unittest.TestCase):
 
     def test_no_errors(self):
         for s in self.scenarios:
+            if s["id"] == "bad-age":
+                continue
             self.assertNotIn("error", self.out[s["id"]], s["id"])
             self.assertEqual(set(self.out[s["id"]]), set(FIELDS))
 
+    def test_input_mapping_failure_is_a_harness_error(self):
+        self.assertEqual(list(self.out["bad-age"]), ["harness_error"])
+        self.assertIn("invalid age", self.out["bad-age"]["harness_error"])
+
     def test_hand_computed_returns(self):
         for s, want in GOLDEN:
+            if s["id"] in self.SCHEDULE_C_BUG:
+                continue
             for name, value in want.items():
                 with self.subTest(scenario=s["id"], field=name):
-                    tol = TABLE_TOL if name in ("regular_tax", "net_income_tax") else BASE_TOL
+                    table = ("regular_tax", "eitc", "nonrefundable_ctc_odc", "actc", "net_income_tax")
+                    tol = (2 * TABLE_TOL if name == "net_income_tax" else TABLE_TOL) if name in table else BASE_TOL
                     self.assertAlmostEqual(self.out[s["id"]][name], value, delta=tol)
 
     def test_age_on_december_31(self):
@@ -525,6 +849,95 @@ class UsTaxesRunnerTest(unittest.TestCase):
     def test_married_filing_separately(self):
         self.assertEqual(self.out["mfs"]["standard_deduction"], 15_750)
         self.assertEqual(self.out["mfs"]["senior_deduction"], 0)
+
+
+class MainTest(CompareCase):
+    """run.main(): argument checks, exit codes and the expectation writers,
+    with the engines replaced by canned results."""
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = Path(tempfile.mkdtemp())
+        self.scenarios = [{"id": "a", "filingStatus": "S", "primary": {"age": 40, "blind": False}, "income": {}}]
+        self.exp_path = self.tmp / "y2025.json"
+        oracle = self.outputs | {"agi": 100}
+        self.waived = Expectation(
+            "negative-agi-clamped", fingerprint(normalize(self.scenarios[0])), "agi", {"agi": (0, 100, 100)}
+        )
+        write_expectations(self.exp_path, Expectations({"a": self.waived}, {}, "rev", self.exp_path))
+        self.oracle = oracle
+        self.ustaxes = dict(self.outputs)
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp)
+
+    def main(self, *argv, pe=None):
+        def fake_evaluate(cfg, year, scenarios, tag):
+            out = {}
+            for s in scenarios:
+                s = normalize(s)
+                validate_scenario(s, year)
+                out[s["id"]] = compare(s, self.ustaxes, {"_other_refundable": 0} | (pe or self.oracle), self.oracle)
+            return out
+
+        patches = [
+            mock.patch.object(run, "evaluate", fake_evaluate),
+            mock.patch.object(run, "load", lambda year: self.scenarios),
+            mock.patch.object(run, "load_expectations", lambda year: load_expectations(year, self.exp_path)),
+            mock.patch.object(run, "versions", lambda cfg: {}),
+            mock.patch.object(run, "KNOWN_ISSUES", tuple(i for i in KNOWN_ISSUES if i.id == "negative-agi-clamped")),
+            mock.patch("sys.argv", ["run.py", "--out", str(self.tmp / "out"), *argv]),
+        ]
+        for p in patches:
+            p.start()
+        try:
+            with self.assertRaises(SystemExit) as ctx, mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+                run.main()
+        finally:
+            for p in reversed(patches):
+                p.stop()
+        return ctx.exception.code
+
+    def test_bad_arguments(self):
+        for argv in (["--random", "5", "--strict"], ["--random", "5", "--update-expectations"],
+                     ["--random", "0"], ["--examples", "-1"], ["--year", "2024"],
+                     ["--record", "negative-agi-clamped"], ["--record", "x", "a", "--update-expectations"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.main(*argv), 2)
+
+    def test_exit_codes(self):
+        self.assertEqual(self.main("--strict"), run.EXIT_OK)
+        self.ustaxes = self.outputs | {"eitc": 50}  # a new mismatch on the waived return
+        self.assertEqual(self.main(), run.EXIT_FINDINGS)
+        self.ustaxes = dict(self.outputs)
+        self.assertEqual(self.main(pe=self.oracle | {"agi": None}), run.EXIT_HARNESS)
+        # Oracles now disagree on eitc for a return where that isn't recorded.
+        self.assertEqual(self.main(pe=self.oracle | {"eitc": 500}), run.EXIT_HARNESS)
+        self.assertTrue((self.tmp / "out" / "report.md").exists())
+
+    def test_update_expectations_refuses_an_unclean_run(self):
+        # In both runs the waiver goes unused, so pruning would delete it.
+        before = self.exp_path.read_text()
+        self.ustaxes = self.outputs | {"agi": 50}  # the anchor value changed: unexplained
+        self.assertEqual(self.main("--update-expectations"), run.EXIT_FINDINGS)
+        self.assertEqual(self.exp_path.read_text(), before)
+        self.ustaxes = dict(self.outputs)
+        self.assertEqual(self.main("--update-expectations", pe=self.oracle | {"agi": None}), run.EXIT_HARNESS)
+        self.assertEqual(self.exp_path.read_text(), before)
+
+    def test_update_expectations_prunes_a_clean_run(self):
+        self.ustaxes = self.outputs | {"agi": 100}  # fixed: the waiver is unused
+        self.assertEqual(self.main("--strict"), run.EXIT_MAYBE_FIXED)
+        self.assertEqual(self.main("--update-expectations"), run.EXIT_OK)
+        self.assertEqual(load_expectations(2025, self.exp_path).returns, {})
+
+    def test_record(self):
+        self.ustaxes = self.outputs | {"eitc": 50}
+        self.assertEqual(self.main("--record", "negative-agi-clamped", "a"), run.EXIT_FINDINGS)
+        self.assertEqual(set(load_expectations(2025, self.exp_path).returns["a"].fields), {"agi", "eitc"})
+        self.assertEqual(self.main("--strict"), run.EXIT_OK)
 
 
 if __name__ == "__main__":

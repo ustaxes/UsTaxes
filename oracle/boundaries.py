@@ -6,25 +6,37 @@ below produces returns at the threshold and $1 either side; age edges,
 which have no amount, produce one return each.
 
 Most threshold values come from PolicyEngine-US's parameter tree for the
-year. The $100,000 Tax Table edge, the capital loss limits, the $2,500 ACTC
+year. Taking test points from an oracle is safe: a wrong parameter there
+only moves a test point off the exact edge, and the verdict still comes from
+comparing both oracles against UsTaxes.
+
+The $100,000 Tax Table edge, the capital loss limits, the $2,500 ACTC
 earned-income floor and the senior deduction constants are hard-coded.
-That is safe even though PolicyEngine is also an oracle: a wrong parameter
-there only moves a test point off the exact edge; the verdict still comes
-from comparing both oracles against UsTaxes.
+
+Points are exact for the statutory formulas. Where the IRS publishes a
+table (the EIC table's $50 bands) or rounds a computed limit (the no-child
+EITC earned-income amount), the $1 offsets land inside one band and test
+less than they do elsewhere.
 """
 
 from __future__ import annotations
 
 from typing import Callable, Iterator
 
-from scenarios import Scenario, empty_income, supported_income
+from compare import TAX_TABLE_LIMIT
+from engines import PE_FILING_STATUS as PE_STATUS
+from scenarios import SIGNED_INCOME, Scenario, empty_income, supported_income
 
-PE_STATUS = {"S": "SINGLE", "MFJ": "JOINT", "MFS": "SEPARATE", "HOH": "HEAD_OF_HOUSEHOLD"}
 OFFSETS = (-1, 0, 1)
 
 # Enhanced deduction for seniors (OBBBA §70103, IRC §151(d)(5)(C)), 2025-2028.
-# Not read from PolicyEngine because its parameter tree stores only the rate.
-SENIOR_START = {"S": 75_000, "HOH": 75_000, "MFJ": 150_000}
+# Hard-coded: PolicyEngine has the amount (senior_deduction/amount.yaml), but
+# stores the thresholds only as edges of its phase-out rate brackets
+# (senior_deduction/phase_out_rate/{joint,other}.yaml). Each senior's $6,000
+# is reduced by 6% of the excess, so the end point is start + 6,000 / 0.06
+# for MFJ too.
+SENIOR_YEARS = range(2025, 2029)
+SENIOR_START = {"S": 75_000, "MFJ": 150_000}
 SENIOR_AMOUNT = 6_000
 SENIOR_RATE = 0.06
 
@@ -112,7 +124,7 @@ def _targets(p: Params) -> Iterator[Target]:
         # Ordinary brackets, the $100,000 Tax Table edge, and the 0%->15% and
         # 15%->20% capital gain breakpoints, all on taxable income.
         edges = [(f"bracket{i + 1}", b) for i, b in enumerate(p.brackets(fs))]
-        edges.append(("tax-table-edge", 100_000))
+        edges.append(("tax-table-edge", TAX_TABLE_LIMIT))
         for name, ti in edges:
             yield (
                 f"{fs}/{name}",
@@ -209,7 +221,7 @@ def _targets(p: Params) -> Iterator[Target]:
         )
 
     # Enhanced deduction for seniors: phase-out start and full phase-out.
-    if 2025 <= y <= 2028:
+    if y in SENIOR_YEARS:
         for fs in ("S", "MFJ"):
             start = SENIOR_START[fs]
             end = start + SENIOR_AMOUNT / SENIOR_RATE
@@ -236,15 +248,16 @@ def boundary_scenarios(year: int) -> list[Scenario]:
     p = Params(year)
     out: list[Scenario] = []
     seen: set[str] = set()
+    # A threshold of 0 marks an age edge: one return, no amount offsets.
     for name, build, threshold in _targets(p):
         offsets = (0,) if threshold == 0 else OFFSETS
         for off in offsets:
             s = build(threshold + off)
-            if any(v < 0 for k, v in s["income"].items() if k not in ("shortTermGain", "longTermGain")):
+            if any(v < 0 for k, v in s["income"].items() if k not in SIGNED_INCOME):
                 continue
             tag = name if threshold == 0 else f"{name}{off:+d}"
             if tag in seen:
-                continue
+                raise ValueError(f"duplicate threshold target {tag}")
             seen.add(tag)
             s["id"] = f"b{year}-{tag}"
             out.append(s)

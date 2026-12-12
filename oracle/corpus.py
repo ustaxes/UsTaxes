@@ -24,10 +24,10 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from boundaries import boundary_scenarios  # noqa: E402
-from scenarios import Scenario, random_scenarios, sparse  # noqa: E402
+from scenarios import Scenario, normalize, random_scenarios, sparse, validate_scenario  # noqa: E402
 
 CORPUS_DIR = Path(__file__).resolve().parent / "corpus"
-# Only 2025 is checked in for now. The runner and generator also take
+# Only 2025 is checked in. The runner and generator also take
 # 2020-2024 (`run.py --year 2024 --random 500`), but those years are unverified.
 YEARS = (2025,)
 DEFAULT_RANDOM = 1000
@@ -56,7 +56,9 @@ def write(corpus: dict[str, Any], path: Path) -> None:
 
 
 def check(data: dict[str, Any], year: int) -> None:
-    """Catch a truncated, hand-edited or duplicated corpus before running it."""
+    """Catch a truncated or duplicated corpus before running it. (load() also
+    validates each return; an edited amount is only caught on a waived
+    return, through its input digest.)"""
     if data["year"] != year:
         raise ValueError(f"corpus is for {data['year']}, not {year}")
     ids = [s["id"] for s in data["scenarios"]]
@@ -77,6 +79,8 @@ def load(year: int) -> list[Scenario]:
     data = json.loads(corpus_path(year).read_text())
     try:
         check(data, year)
+        for s in data["scenarios"]:
+            validate_scenario(normalize(s), year)
     except ValueError as exc:
         raise ValueError(f"{corpus_path(year)}: {exc}") from exc
     return data["scenarios"]

@@ -1,6 +1,10 @@
 {
   "baseline_revision": "761c0d23e256d5f5f004b717468b8ed5c240a052",
-  "unjudged": {"nonrefundable_ctc_odc": 18, "eitc": 18, "net_income_tax": 29},
+  "unjudged": {
+    "nonrefundable_ctc_odc": ["b2025-HOH/addl-medicare+1", "b2025-HOH/bracket4+0", "b2025-HOH/bracket4+1", "b2025-HOH/bracket4-1", "b2025-HOH/ctc-phase-out+1", "b2025-HOH/niit+1", "b2025-MFJ/ctc-phase-out+1", "r2025-00136", "r2025-00213", "r2025-00298", "r2025-00343", "r2025-00448", "r2025-00459", "r2025-00497", "r2025-00565", "r2025-00572", "r2025-00876", "r2025-00878"],
+    "eitc": ["r2025-00005", "r2025-00028", "r2025-00076", "r2025-00085", "r2025-00091", "r2025-00102", "r2025-00185", "r2025-00246", "r2025-00279", "r2025-00303", "r2025-00304", "r2025-00359", "r2025-00387", "r2025-00445", "r2025-00767", "r2025-00769", "r2025-00837", "r2025-00997"],
+    "net_income_tax": ["b2025-HOH/addl-medicare+1", "b2025-HOH/ctc-phase-out+1", "b2025-HOH/niit+1", "b2025-MFJ/ctc-phase-out+1", "r2025-00005", "r2025-00028", "r2025-00076", "r2025-00085", "r2025-00091", "r2025-00102", "r2025-00136", "r2025-00185", "r2025-00246", "r2025-00279", "r2025-00298", "r2025-00303", "r2025-00304", "r2025-00343", "r2025-00359", "r2025-00387", "r2025-00445", "r2025-00497", "r2025-00565", "r2025-00767", "r2025-00769", "r2025-00837", "r2025-00876", "r2025-00878", "r2025-00997"]
+  },
   "returns": {
     "b2025-S/eitc-childless-age-24": {"issue":"eitc-childless-age-test","input_digest":"ae60e1388300a80df86b5329d715bbd3150ec01312650b1b5fdbdd78797d22d7","anchor":"eitc","fields":{"eitc":[384,0,0],"net_income_tax":[-384,0,0]}},
     "b2025-S/eitc-childless-age-65": {"issue":"eitc-childless-age-test","input_digest":"e4b938476cde92acb1fded80a7b52dff432f7534dd33d9264bd17828228fc499","anchor":"eitc","fields":{"eitc":[384,0,0],"net_income_tax":[-384,0,0]}},
@@ -204,7 +208,7 @@
     "r2025-00868": {"issue":"eitc-childless-age-test","input_digest":"b5e7225e63e85f7d925c794bde1380cb628ecbf018b813c79b669a7846e030f9","anchor":"eitc","fields":{"eitc":[584,0,0],"net_income_tax":[-584,0,0]}},
     "r2025-00871": {"issue":"schedule-c-not-on-return","input_digest":"30a7bdaa7949a040e6777e647e696d6870d0e5c3a850d1dbccb115889dba6d20","anchor":"se_tax","fields":{"se_tax":[0,760,760],"agi":[4270,9267,9267],"eitc":[63,0,0],"net_income_tax":[-63,0,0]}},
     "r2025-00874": {"issue":"schedule-c-not-on-return","input_digest":"677a87e507b6ec3c3d2be641643fed00630e568091fd7e4e5622b6f6c98dad62","anchor":"se_tax","fields":{"se_tax":[0,225,225],"taxable_ss":[3284,4022,4022],"agi":[25974,28189,28189],"eitc":[6599,6133,6133],"actc":[3029,3250,3250],"net_income_tax":[-9628,-9383,-9383]}},
-    "r2025-00878": {"issue":"schedule-c-not-on-return","input_digest":"14ec2ae7530e7ecabddf171d219e6fe3e8ea02a004b597a099bf77fcb9f73cbd","anchor":"se_tax","fields":{"se_tax":[0,16275,16275],"agi":[190029,297075,297075],"taxable_income":[164404,271450,271450],"regular_tax":[18271,44208,44208],"niit":[0,3689,3689]}},
+    "r2025-00878": {"issue":"schedule-c-not-on-return","input_digest":"14ec2ae7530e7ecabddf171d219e6fe3e8ea02a004b597a099bf77fcb9f73cbd","anchor":"se_tax","fields":{"se_tax":[0,16275,16275],"agi":[190029,297075,297075],"taxable_income":[164404,271450,271450],"regular_tax":[18271,44208,44208],"nonrefundable_ctc_odc":[8800,3900,3946],"niit":[0,3689,3689],"net_income_tax":[9471,43997,43950]}},
     "r2025-00881": {"issue":"eitc-childless-age-test","input_digest":"87d89157687ee22e056c17594ba9bf93ee057daf2e1fed208274ae1002ee975e","anchor":"eitc","fields":{"eitc":[363,0,0],"net_income_tax":[-363,0,0]}},
     "r2025-00883": {"issue":"eitc-childless-age-test","input_digest":"3de902f1d11693e7dd40bcf806faba6c8059e59581b40ddcd17ec2510af09bcb","anchor":"eitc","fields":{"eitc":[243,0,0],"net_income_tax":[-243,0,0]}},
     "r2025-00884": {"issue":"schedule-c-not-on-return","input_digest":"08d5062e364c2761303bb3774c4fe90232cfc643323c72fa99c2baf55dbf1f82","anchor":"se_tax","fields":{"se_tax":[0,465,465],"agi":[8780,11838,11838]}},
