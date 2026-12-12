@@ -145,6 +145,20 @@ export default class F8995A extends F8995 {
     this.f1040.info.taxPayer.filingStatus === FilingStatus.MFJ ? 100000 : 50000
   l24 = (): number => Math.round((this.l22() / this.l23()) * 10000) / 10000 // We want xx.xx%
 
+  /**
+   * Lines 20-24 are shared by every business. They still feed the
+   * calculation, but the PDF leaves them blank when no business completes
+   * Part III.
+   */
+  partIIICompleted = (): boolean =>
+    [this.l17a(), this.l17b(), this.l17c()].some((l17) => l17 !== undefined)
+
+  partIIIShared = <T>(value: () => T): T | undefined =>
+    this.partIIICompleted() ? value() : undefined
+
+  l24Percent = (): string | undefined =>
+    this.partIIIShared(() => (this.l24() * 100).toFixed(2) + '%') // TODO: Percent sign is duplicated, but it prevents Fill.ts from rounding this
+
   l25a = (): number | undefined =>
     ifNumber(this.l19a(), (num) => num * this.l24())
   l25b = (): number | undefined =>
@@ -255,23 +269,23 @@ export default class F8995A extends F8995 {
     this.l19a(),
     this.l19b(),
     this.l19c(),
-    this.l20(),
+    this.partIIIShared(this.l20),
     undefined, // Gray
     undefined, // Gray
     undefined, // Gray
-    this.l21(),
+    this.partIIIShared(this.l21),
     undefined, // Gray
     undefined, // Gray
     undefined, // Gray
-    this.l22(),
+    this.partIIIShared(this.l22),
     undefined, // Gray
     undefined, // Gray
     undefined, // Gray
-    this.l23(),
+    this.partIIIShared(this.l23),
     undefined, // Gray
     undefined, // Gray
     undefined, // Gray
-    (this.l24() * 100).toFixed(2) + '%', // TODO: Percent sign is duplicated, but it prevents Fill.ts from rounding this
+    this.l24Percent(),
     undefined, // Gray
     undefined, // Gray
     undefined, // Gray
@@ -585,7 +599,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row20[0].Ln20[0].f2_10[0]',
-        this.l20()
+        this.partIIIShared(this.l20)
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row20[0].f2_11_RO[0]',
@@ -601,7 +615,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row21[0].Ln21[0].f2_14[0]',
-        this.l21()
+        this.partIIIShared(this.l21)
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row21[0].f2_15_RO[0]',
@@ -617,7 +631,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row22[0].Ln22[0].f2_18[0]',
-        this.l22()
+        this.partIIIShared(this.l22)
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row22[0].f2_19_RO[0]',
@@ -633,7 +647,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row23[0].Ln23[0].f2_22[0]',
-        this.l23()
+        this.partIIIShared(this.l23)
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row23[0].f2_23_RO[0]',
@@ -649,7 +663,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row24[0].Ln24[0].f2_26[0]',
-        (this.l24() * 100).toFixed(2) + '%'
+        this.l24Percent()
       ),
       text(
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row24[0].f2_27_RO[0]',

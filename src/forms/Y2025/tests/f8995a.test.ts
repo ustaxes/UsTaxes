@@ -72,6 +72,16 @@ const f8995a = (f1040: F1040): F8995A => {
   return f1040.f8995 as F8995A
 }
 
+// PDF values of the lines shared by every business in Part III.
+const sharedPartIIIFields = (form: F8995A) => {
+  const instructions = form.fillInstructions()
+  return ['Ln20', 'Ln21', 'Ln22', 'Ln23', 'Ln24'].map(
+    (line) => instructions.find((i) => i.name.includes(`.${line}[0].`))?.value
+  )
+}
+
+const noSharedPartIII = [undefined, undefined, undefined, undefined, undefined]
+
 // 2025 Form 8995-A, Part III: "Complete Part III only if your taxable income
 // is more than $197,300 but not $247,300 ($394,600 and $494,600 if married
 // filing jointly) and line 10 is less than line 3. Otherwise, skip Part III."
@@ -92,6 +102,7 @@ describe('Form 8995-A Part III phased-in reduction (2025)', () => {
     expect(form.l26a()).toBeUndefined()
     expect(form.l12a()).toBeUndefined()
     expect(form.l13a()).toBe(20000)
+    expect(sharedPartIIIFields(form)).toEqual(noSharedPartIII)
     // 20% of QBI, not $100,000 limited to 20% of taxable income ($49,460).
     expect(f1040.l13a()).toBe(20000)
   })
@@ -108,6 +119,8 @@ describe('Form 8995-A Part III phased-in reduction (2025)', () => {
     expect(form.l12a()).toBeUndefined()
     expect(form.l13a()).toBe(10000)
     expect(f1040.l13a()).toBe(10000)
+    // Lines 20-24 stay blank on the PDF.
+    expect(sharedPartIIIFields(form)).toEqual(noSharedPartIII)
   })
 
   it('applies the phased-in reduction inside the range', () => {
@@ -124,6 +137,13 @@ describe('Form 8995-A Part III phased-in reduction (2025)', () => {
     expect(form.l12a()).toBe(15000)
     expect(form.l13a()).toBe(15000)
     expect(f1040.l13a()).toBe(15000)
+    expect(sharedPartIIIFields(form)).toEqual([
+      222300,
+      197300,
+      25000,
+      50000,
+      '50.00%'
+    ])
   })
 
   it('checks line 10 against line 3 for each business', () => {
@@ -143,6 +163,13 @@ describe('Form 8995-A Part III phased-in reduction (2025)', () => {
     expect(form.l12b()).toBeUndefined()
     expect(form.l13b()).toBe(10000)
     expect(form.l16()).toBe(25000)
+    expect(sharedPartIIIFields(form)).toEqual([
+      222300,
+      197300,
+      25000,
+      50000,
+      '50.00%'
+    ])
     expect(f1040.l13a()).toBe(25000)
   })
 })
