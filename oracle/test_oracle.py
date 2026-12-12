@@ -10,7 +10,7 @@ from unittest import mock
 
 import known_issues
 import run
-from compare import BASE_TOL, FIELDS, OUTSIDE_BOTH, TABLE_TOL, compare, dollars, uses_tax_table
+from compare import BASE_TOL, FIELDS, OUTSIDE_BOTH, TABLE_TOL, ScenarioResult, compare, dollars, uses_tax_table
 from corpus import check, corpus_path, load
 from engines import REPO_ROOT, _pe_situation, _tc_row
 from known_issues import (
@@ -129,6 +129,41 @@ class WaiverTest(CompareCase):
         # failure, never recorded.
         self.assertEqual(new.unjudged, {"eitc": ("a", "c")})
 
+    def test_waived_field_that_is_merely_unjudged_now_is_kept(self):
+        # regular_tax is waived; now the oracles disagree (0 vs 500) and
+        # UsTaxes (100) is between them. Nothing shows it was fixed.
+        oracle = self.outputs | {"se_tax": 1400}
+        expected = Expectation(
+            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+            {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)},
+        )
+        result = self.compare(u=self.outputs | {"regular_tax": 100}, pe=oracle, tc=oracle | {"regular_tax": 500})
+        self.assertEqual(self.field(result, "regular_tax").judgment, "oracles differ")
+        returns = {"test": expected}
+        cases = {"test": triage(result, returns)}
+        self.assertEqual(cases["test"], Triage(known_issue="schedule-c-not-on-return"))
+        self.assertEqual(stale_fields(returns, cases, {"test": result}), [])
+        new = pruned(Expectations(returns, {}, "abc"), cases, {"test": result}, unjudged_now([result]))
+        self.assertEqual(new.returns, returns)
+
+    def test_waiver_survives_its_anchor_becoming_unjudged(self):
+        # Only the oracles moved: PolicyEngine now says 0, Tax-Calculator
+        # still 1400, and UsTaxes still gives the recorded 0.
+        expected = Expectation(
+            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax", {"se_tax": (0, 1400, 1400)}
+        )
+        returns = {"test": expected}
+        result = self.compare(pe=self.outputs, tc=self.outputs | {"se_tax": 1400})
+        self.assertEqual(self.field(result, "se_tax").judgment, "oracles differ")
+        cases = {"test": triage(result, returns)}
+        self.assertEqual(cases["test"], Triage(known_issue="schedule-c-not-on-return"))
+        self.assertEqual(unused_expectations(returns, cases), [])
+        new = pruned(Expectations(returns, {"se_tax": ("test",)}, "abc"), cases, {"test": result}, unjudged_now([result]))
+        self.assertEqual(new.returns, returns)
+        # If UsTaxes' value changed too, nothing pins the waiver: it may be fixed.
+        moved = self.compare(u=self.outputs | {"se_tax": 700}, pe=self.outputs, tc=self.outputs | {"se_tax": 1400})
+        self.assertEqual(triage(moved, returns), Triage())
+
     def test_pruning_never_adds_or_changes_a_waiver(self):
         oracle = self.outputs | {"se_tax": 1400, "regular_tax": 500}
         expected = Expectation(
@@ -200,20 +235,34 @@ class WaiverTest(CompareCase):
             path = Path(tmp) / "y2025.json"
             for name, entry in bad.items():
                 with self.subTest(name):
-                    path.write_text(json.dumps({"returns": {"x": entry}}))
+                    path.write_text(json.dumps({"baseline_revision": "r", "unjudged": {}, "returns": {"x": entry}}))
                     with self.assertRaisesRegex(ValueError, "for x in"):
                         load_expectations(2025, path)
             for unjudged in ({"agi": 0}, {"agi": []}, {"agi": ["b", "a"]}, {"agi": ["a", "a"]}, {"agii": ["a"]}):
                 with self.subTest(unjudged=unjudged):
-                    path.write_text(json.dumps({"returns": {"x": good}, "unjudged": unjudged}))
+                    path.write_text(json.dumps({"baseline_revision": "r", "returns": {"x": good}, "unjudged": unjudged}))
                     with self.assertRaises(ValueError):
+                        load_expectations(2025, path)
+
+    def test_load_requires_every_top_level_key(self):
+        full = {"baseline_revision": "r", "unjudged": {}, "returns": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "y2025.json"
+            path.write_text(json.dumps(full))
+            self.assertEqual(load_expectations(2025, path).returns, {})
+            for data in ({k: v for k, v in full.items() if k != "returns"},
+                         {k: v for k, v in full.items() if k != "unjudged"},
+                         full | {"extra": 1}, []):
+                with self.subTest(data=data):
+                    path.write_text(json.dumps(data))
+                    with self.assertRaisesRegex(ValueError, "top-level keys"):
                         load_expectations(2025, path)
 
     def test_file_is_loaded_even_with_no_known_issues(self):
         # Deleting the last known issue must not switch off the unjudged check.
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "y2025.json"
-            path.write_text(json.dumps({"returns": {}, "unjudged": {"eitc": ["a"]}}))
+            path.write_text(json.dumps({"baseline_revision": "r", "returns": {}, "unjudged": {"eitc": ["a"]}}))
             with mock.patch.object(known_issues, "KNOWN_ISSUES", ()), \
                     mock.patch.object(known_issues, "expectations_path", lambda year: path):
                 self.assertEqual(load_expectations(2025).unjudged, {"eitc": ("a",)})
@@ -304,15 +353,37 @@ class OutputValidationTest(CompareCase):
                     self.assertEqual(triage(result, {}), Triage(unexpected_root=root))
                     self.assertIn(f"{label} agi", result.error)
             with self.subTest(engine=engine, bad="missing"):
+                # The runner always writes every field, so a missing one is
+                # its bug, not UsTaxes'.
                 result = self.compare(**{engine: {k: v for k, v in self.outputs.items() if k != "agi"}})
-                self.assertEqual(triage(result, {}), Triage(unexpected_root=root))
+                self.assertEqual(triage(result, {}), Triage(unexpected_root="HARNESS"))
 
-    def test_runner_errors_are_classified(self):
-        harness = self.compare(u={"harness_error": "no l27a on F1040"})
-        self.assertEqual((harness.root, harness.harness), ("HARNESS", True))
-        for error in ("validation: bad", "exception: boom"):
-            result = self.compare(u={"error": error})
-            self.assertEqual((result.root, result.harness), ("ERROR", False))
+    def test_failure_classification(self):
+        """Who caused each failure, and so which exit code it leads to:
+        HARNESS (exit 5) for the runner or an oracle, ERROR (exit 3) for
+        UsTaxes."""
+        nan, pe_ok = float("nan"), self.outputs | {"_other_refundable": 0}
+        cases = {
+            "runner harness error": ({"harness_error": "no l27a on F1040"}, pe_ok, self.outputs, "HARNESS"),
+            "UsTaxes validation error": ({"error": "validation: bad"}, pe_ok, self.outputs, "ERROR"),
+            "UsTaxes exception": ({"error": "exception: boom"}, pe_ok, self.outputs, "ERROR"),
+            "UsTaxes NaN amount": (self.outputs | {"agi": nan}, pe_ok, self.outputs, "ERROR"),
+            # A UsTaxes error must not hide an oracle failure on the same return.
+            "UsTaxes error, PolicyEngine NaN": ({"error": "exception: boom"}, pe_ok | {"agi": nan}, self.outputs, "HARNESS"),
+            "UsTaxes error, Tax-Calculator missing": (
+                {"error": "exception: boom"}, pe_ok, {k: v for k, v in self.outputs.items() if k != "eitc"}, "HARNESS"),
+            "runner omits a field": ({k: v for k, v in self.outputs.items() if k != "agi"}, pe_ok, self.outputs, "HARNESS"),
+            "runner adds a field": (self.outputs | {"agii": 1}, pe_ok, self.outputs, "HARNESS"),
+            "runner error output with fields": ({"error": "x", "agi": 1}, pe_ok, self.outputs, "HARNESS"),
+            "PolicyEngine missing _other_refundable": (self.outputs, self.outputs, self.outputs, "HARNESS"),
+        }
+        for name, (u, pe, tc, root) in cases.items():
+            with self.subTest(name):
+                result = compare(self.scenario, u, pe, tc)
+                self.assertEqual((result.root, result.harness), (root, root == "HARNESS"))
+                self.assertEqual(triage(result, {}), Triage(unexpected_root=root))
+        # An error is an error even if its message is empty.
+        self.assertEqual(ScenarioResult(self.scenario, "", []).root, "ERROR")
 
     def test_rejects_missing_or_nonfinite_other_refundable(self):
         for bad in self.BAD:
@@ -773,6 +844,16 @@ class GoldenOracleTest(unittest.TestCase):
                     with self.subTest(scenario=s["id"], engine=engine, field=name):
                         self.assertAlmostEqual(out[s["id"]][name], value, delta=0.5)
 
+    def test_tax_calculator_rejects_input_columns_it_would_ignore(self):
+        # Tax-Calculator zeroes columns it doesn't know (Records.IGNORED_VARS),
+        # so a renamed input would silently read as 0.
+        import engines
+
+        s = normalize(GOLDEN[0][0])
+        with mock.patch.object(engines, "_tc_row", lambda year, k, sc: _tc_row(year, k, sc) | {"p23250x": 1}):
+            with self.assertRaisesRegex(ValueError, "p23250x"):
+                engines.run_taxcalc(2025, [s])
+
     def test_tax_calculator_claims_every_small_credit(self):
         # Tax-Calculator's default take-up is random, with a claim probability
         # that scales with the credit's size, so small credits are the ones it
@@ -787,47 +868,83 @@ class GoldenOracleTest(unittest.TestCase):
         self.assertEqual({(round(r["eitc"]), round(r["actc"])) for r in out.values()}, {(1_020, 75)})
 
 
-@needs(HAVE_NODE_MODULES and HAVE_ENGINES, "needs node_modules (ts-node, tsconfig-paths) and the oracle engines")
-class UsTaxesRunnerTest(unittest.TestCase):
-    """The scenario-to-Information mapping in ustaxes_runner.ts."""
+RUNNER_DEPS = HAVE_NODE_MODULES and HAVE_ENGINES
+RUNNER_REASON = "needs node_modules (ts-node, tsconfig-paths) and the oracle engines"
+# CI runs the UsTaxes value checks as a separate, advisory step: a UsTaxes
+# regression must warn like a corpus finding, not fail the harness tests.
+SKIP_USTAXES_VALUES = os.environ.get("ORACLE_SKIP_USTAXES_VALUES") == "1"
+# Known issue schedule-c-not-on-return: UsTaxes drops Schedule C profit.
+SCHEDULE_C_BUG = {"g-se"}
 
-    # Known issue schedule-c-not-on-return: UsTaxes drops Schedule C profit.
-    SCHEDULE_C_BUG = {"g-se"}
+
+def _single(sid, age, **income):
+    return {"id": sid, "filingStatus": "S", "primary": {"age": age, "blind": False}, "income": income}
+
+
+RUNNER_SCENARIOS = [normalize(s) for s, _ in GOLDEN] + [
+    normalize(_single("age-64", 64, wagesPrimary=30_000)),
+    normalize(_single("age-65", 65, wagesPrimary=30_000)),
+    normalize(_single("big-loss", 40, wagesPrimary=40_000, shortTermGain=-150_000)),
+    normalize({"id": "mfs", "filingStatus": "MFS", "primary": {"age": 40, "blind": False},
+               "income": {"wagesPrimary": 40_000}}),
+]
+# Invalid on purpose (validate_scenario would reject it): the runner must
+# report a harness error, not a UsTaxes one.
+BAD_AGE = {**normalize(_single("bad-age", 40)), "dependents": [{"age": 3.5, "student": False}]}
+_runner_out = None
+
+
+def runner_outputs():
+    """One ts-node run shared by the runner test classes."""
+    global _runner_out
+    if _runner_out is None:
+        from engines import run_ustaxes
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _runner_out = run_ustaxes(2025, RUNNER_SCENARIOS + [BAD_AGE], Path(tmp))
+    return _runner_out
+
+
+@needs(RUNNER_DEPS, RUNNER_REASON)
+class UsTaxesRunnerTest(unittest.TestCase):
+    """Harness properties of ustaxes_runner.ts that hold whatever UsTaxes
+    computes: these fail the CI job."""
 
     @classmethod
     def setUpClass(cls):
-        from engines import run_ustaxes
+        cls.out = runner_outputs()
 
-        def single(sid, age, **income):
-            return {"id": sid, "filingStatus": "S", "primary": {"age": age, "blind": False}, "income": income}
-
-        cls.scenarios = [normalize(s) for s, _ in GOLDEN] + [
-            # Invalid on purpose (validate_scenario would reject it): the
-            # runner reports a harness error, not a UsTaxes one.
-            {**normalize(single("bad-age", 40)), "dependents": [{"age": 3.5, "student": False}]},
-            normalize(single("age-64", 64, wagesPrimary=30_000)),
-            normalize(single("age-65", 65, wagesPrimary=30_000)),
-            normalize(single("big-loss", 40, wagesPrimary=40_000, shortTermGain=-150_000)),
-            normalize({"id": "mfs", "filingStatus": "MFS", "primary": {"age": 40, "blind": False},
-                       "income": {"wagesPrimary": 40_000}}),
-        ]
-        with tempfile.TemporaryDirectory() as tmp:
-            cls.out = run_ustaxes(2025, cls.scenarios, Path(tmp))
-
-    def test_no_errors(self):
-        for s in self.scenarios:
-            if s["id"] == "bad-age":
-                continue
-            self.assertNotIn("error", self.out[s["id"]], s["id"])
-            self.assertEqual(set(self.out[s["id"]]), set(FIELDS))
+    def test_valid_input_is_accepted_and_fully_read(self):
+        for s in RUNNER_SCENARIOS:
+            with self.subTest(s["id"]):
+                out = self.out[s["id"]]
+                # UsTaxes throwing or returning NaN is a finding for the
+                # corpus to judge. Rejecting these plain returns means the
+                # runner built them wrong.
+                if "error" in out:
+                    self.assertEqual(list(out), ["error"])
+                    self.assertFalse(out["error"].startswith("validation:"), out["error"])
+                else:
+                    self.assertEqual(set(out), set(FIELDS))
 
     def test_input_mapping_failure_is_a_harness_error(self):
         self.assertEqual(list(self.out["bad-age"]), ["harness_error"])
         self.assertIn("invalid age", self.out["bad-age"]["harness_error"])
 
+
+@needs(RUNNER_DEPS, RUNNER_REASON)
+@unittest.skipIf(SKIP_USTAXES_VALUES, "UsTaxes values are checked in a separate advisory CI step")
+class UsTaxesGoldenTest(unittest.TestCase):
+    """UsTaxes against hand-computed values. A failure is a UsTaxes bug (or
+    a runner mapping bug that shifts values), so CI only warns on it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = runner_outputs()
+
     def test_hand_computed_returns(self):
         for s, want in GOLDEN:
-            if s["id"] in self.SCHEDULE_C_BUG:
+            if s["id"] in SCHEDULE_C_BUG:
                 continue
             for name, value in want.items():
                 with self.subTest(scenario=s["id"], field=name):

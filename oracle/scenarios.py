@@ -7,7 +7,7 @@ points at a computation difference rather than an input-mapping gap.
 
 Shape:
   {
-    "id": "r00042",
+    "id": "r2025-00042",
     "filingStatus": "S" | "MFJ" | "MFS" | "HOH",
     "primary": {"age": int, "blind": bool},
     "spouse": {"age": int, "blind": bool} | None,   # MFJ only
@@ -194,7 +194,9 @@ def _person(rng: random.Random) -> dict[str, Any]:
 
 
 def random_scenario(rng: random.Random, sid: str, year: int = 2025) -> Scenario:
-    fs = rng.choices(["S", "MFJ", "HOH", "MFS"], weights=[35, 35, 22, 8])[0]  # same order as ever
+    # The order of every rng call and these weights determine the checked-in
+    # corpus (test_random_corpus_is_reproducible); changing them changes it.
+    fs = rng.choices(["S", "MFJ", "HOH", "MFS"], weights=[35, 35, 22, 8])[0]
     primary = _person(rng)
     spouse = _person(rng) if fs == "MFJ" else None
 

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from compare import FIELDS, FieldResult, ScenarioResult
+from compare import FIELDS, MATCH, FieldResult, ScenarioResult
 from scenarios import Scenario
 
 EXPECTATIONS_DIR = Path(__file__).resolve().parent / "expectations"
@@ -45,7 +45,7 @@ KNOWN_ISSUES = (
     ),
     KnownIssue(
         "negative-agi-clamped",
-        "Form 1040 line 11 is clamped at zero (Math.max in Y2025 F1040.l11).",
+        "Form 1040 line 11 is clamped at zero (Math.max in Y2025 F1040.l11a).",
         "untracked",
     ),
     KnownIssue(
@@ -68,6 +68,7 @@ FieldValues = tuple[float, float, float]
 Unjudged = dict[str, tuple[str, ...]]
 
 DIGEST = re.compile(r"[0-9a-f]{64}")
+TOP_LEVEL_KEYS = {"baseline_revision", "unjudged", "returns"}
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,8 @@ def fingerprint(scenario: Scenario) -> str:
 
 def values(field: FieldResult) -> FieldValues:
     """The recorded values of a mismatching field."""
-    assert field.pe is not None, f"{field.field}: a mismatch always has both oracles"
+    if field.pe is None:
+        raise ValueError(f"{field.field}: a mismatch always has both oracles")
     return field.ustaxes, field.pe, field.tc
 
 
@@ -166,19 +168,22 @@ def load_expectations(year: int, path: Optional[Path] = None) -> Expectations:
                 raise FileNotFoundError(f"known issues cover {year}, but {path} is missing")
             return Expectations()
     data = json.loads(path.read_text())
+    # All three keys, always: a lost "returns" would quietly unwaive every
+    # return, and a lost "unjudged" would flag every unjudged field.
+    if not isinstance(data, dict) or set(data) != TOP_LEVEL_KEYS:
+        keys = sorted(data) if isinstance(data, dict) else type(data).__name__
+        raise ValueError(f"{path}: top-level keys must be {sorted(TOP_LEVEL_KEYS)}, got {keys}")
     issue_ids = {issue.id for issue in KNOWN_ISSUES if year in issue.years}
     returns = {}
-    for sid, entry in data.get("returns", {}).items():
+    for sid, entry in data["returns"].items():
         if problem := _expectation_problem(entry, issue_ids):
             raise ValueError(f"invalid expectation for {sid} in {path}: {problem}")
         fields = {f: tuple(float(x) for x in v) for f, v in entry["fields"].items()}
         returns[sid] = Expectation(entry["issue"], entry["input_digest"], entry["anchor"], fields)
-    unjudged = data.get("unjudged", {})
+    unjudged = data["unjudged"]
     if problem := _unjudged_problem(unjudged):
         raise ValueError(f"invalid unjudged fields in {path}: {problem}")
-    return Expectations(
-        returns, {f: tuple(ids) for f, ids in unjudged.items()}, data.get("baseline_revision", ""), path
-    )
+    return Expectations(returns, {f: tuple(ids) for f, ids in unjudged.items()}, data["baseline_revision"], path)
 
 
 def unused_expectations(expectations: dict[str, Expectation], cases: dict[str, Triage]) -> list[str]:
@@ -198,18 +203,20 @@ def stale_fields(
     cases: dict[str, Triage],
     results: dict[str, ScenarioResult],
 ) -> list[tuple[str, str]]:
-    """Recorded fields of a used waiver that no longer mismatch.
+    """Recorded fields of a used waiver that now match the oracle consensus.
 
     The anchor still reproduces, but a later field was fixed. The waiver no
-    longer describes the return and the field should be removed from it.
+    longer describes the return and the field should be removed from it. A
+    field that stopped mismatching only because the oracles now disagree
+    (and UsTaxes is within their range) is not fixed, so it stays recorded.
     """
     out = []
     for sid, exp in sorted(expectations.items()):
         case = cases.get(sid)
         if case is None or case.known_issue != exp.issue:
             continue
-        mismatching = {f.field for f in results[sid].fields if f.mismatch}
-        out += [(sid, name) for name in exp.fields if name not in mismatching]
+        matching = {f.field for f in results[sid].fields if f.judgment == MATCH}
+        out += [(sid, name) for name in exp.fields if name in matching]
     return out
 
 
@@ -236,19 +243,30 @@ def unjudged_under(recorded: Unjudged, now: Unjudged) -> dict[str, list[str]]:
     return {f: ids for f, ids in out.items() if ids}
 
 
+def _anchor_holds(result: ScenarioResult, expected: Expectation, mismatches: dict[str, FieldValues]) -> bool:
+    """Whether the waiver's anchor still reproduces: it mismatches with the
+    recorded values, or the oracles now disagree on it (no consensus) while
+    UsTaxes still gives the recorded value. In that case only the oracles
+    moved, so the waiver stays in force rather than looking fixed."""
+    recorded = expected.fields[expected.anchor]
+    if mismatches.get(expected.anchor) == recorded:
+        return True
+    anchor = next((f for f in result.fields if f.field == expected.anchor), None)
+    return anchor is not None and anchor.unjudged and not anchor.mismatch and anchor.ustaxes == recorded[0]
+
+
 def triage(result: ScenarioResult, expectations: dict[str, Expectation]) -> Triage:
     if result.error is not None:
         return Triage(unexpected_root=result.root)
     mismatches = {f.field: values(f) for f in result.fields if f.mismatch}
-    if not mismatches:
-        return Triage()
+    first = next(iter(mismatches), None)
     expected = expectations.get(result.scenario["id"])
     if (
         expected is None
-        or mismatches.get(expected.anchor) != expected.fields[expected.anchor]
         or fingerprint(result.scenario) != expected.input_digest
+        or not _anchor_holds(result, expected, mismatches)
     ):
-        return Triage(unexpected_root=next(iter(mismatches)))
+        return Triage(unexpected_root=first)
     first_new = next((name for name, v in mismatches.items() if v != expected.fields.get(name)), None)
     return Triage(known_issue=expected.issue, unexpected_root=first_new)
 

@@ -8,9 +8,10 @@ open-source tax engines:
 
 It computes a fixed set of 2025 returns in all three engines. A UsTaxes
 value is flagged when **both oracles agree with each other** and UsTaxes
-differs from them, or when the oracles disagree and UsTaxes is outside the
-range they span (it disagrees with both). Otherwise a field where the oracles
-disagree, or only one is comparable, is unjudged, not a match.
+differs from them. A field with no oracle consensus (the oracles disagree,
+or only one is comparable) is **unjudged**, not a match. An unjudged field is
+still flagged if both oracles are present and UsTaxes is outside the range
+they span (it disagrees with both).
 
 Errors are split by who caused them. UsTaxes rejecting a return, throwing,
 or returning a non-finite amount is a UsTaxes finding. The runner failing to
@@ -52,14 +53,18 @@ master, so an unchanged PR can get a different result after master moves.
 ### Maintaining the expectations
 
 When fixing a known issue, run `run.py --update-expectations` on the fix. It
-only removes: waivers no return used (including a waiver whose anchor value
-changed, so a partly fixed return becomes unexplained), waived fields that
-no longer mismatch (they match, or the oracles now disagree), and recorded
-unjudged fields that are now judged. It never adds a waiver and never
+only removes: waivers no return used, waived fields that now match the oracle
+consensus, and recorded unjudged fields that are now judged. A waived field
+that stopped mismatching only because the oracles now disagree stays
+recorded, since nothing shows it was fixed. That includes the anchor: if the
+oracles now disagree on it but UsTaxes still gives the recorded value, the
+waiver still applies. It never adds a waiver and never
 changes a recorded value. It refuses to write anything if the run has
 harness errors, findings or a failed shrink, so a broken run can't delete
-reviewed waivers. Once no entries refer to an issue, remove it from
-`known_issues.py` too (the unit tests check this).
+reviewed waivers. That includes a partly fixed return whose anchor value
+changed: it is unexplained, so re-confirm it and use `--record` (below).
+Once no entries refer to an issue, remove it from `known_issues.py` too (the
+unit tests check this).
 
 To waive returns, first confirm by hand that a known issue explains every
 mismatching field. One way is a counterfactual run: remove the cause from
@@ -67,7 +72,7 @@ the input (e.g. zero the self-employment income) and check that UsTaxes then
 matches both oracles. Then record them at their current values:
 
 ```sh
-oracle/.venv/bin/python oracle/run.py --record schedule-c-not-on-return r2025-00042 b2025-S/niit+1
+oracle/.venv/bin/python oracle/run.py --record schedule-c-not-on-return ID [ID ...]
 ```
 
 `--record` writes every field that mismatches now, the input digest (SHA-256
@@ -105,16 +110,19 @@ main results.
 
 Exit status (the first that applies):
 
+- `2`: bad arguments.
+- `1`: an uncaught exception, or shrinking failed (even if there are also
+  findings).
 - `5`: the harness or an oracle failed on some returns, or (on the corpus) a
   field went unjudged on a return where it isn't recorded.
 - `3`: findings. A return is unexplained.
 - `4`: only with `--strict`. Something recorded may be fixed: a known issue
-  or waiver matched nothing, a waived field no longer mismatches, or a
+  or waiver matched nothing, a waived field now matches the oracles, or a
   recorded unjudged field is now judged. `--update-expectations` and
   `--record` turn this off.
 - `0`: none of the above.
-- Anything else also means the harness itself failed (`1` for an uncaught
-  exception or a failed shrink, `2` for bad arguments).
+
+`1`, `2` and `5` mean the harness itself failed.
 
 The report starts with the UsTaxes branch and commit, the engine versions,
 and the Python and Node versions. Then come:
@@ -124,7 +132,7 @@ and the Python and Node versions. Then come:
 - a known-issues table. Its count is the returns whose only mismatches are
   that issue's recorded ones. An issue that matched no return is flagged
   _matched nothing — fixed?_, and the report lists each recorded expectation
-  that no return used and each waived field that no longer mismatches. On
+  that no return used and each waived field that now matches the oracles. On
   the full corpus, `--strict` fails on any of these;
 - unjudged fields per field, split by why there was no consensus, with how
   many are recorded, which are new and which are now judged;

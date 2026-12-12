@@ -90,10 +90,11 @@ def tolerance(field: str, table: bool) -> float:
 class FieldResult:
     """One field of one return.
 
-    `unjudged` depends only on the oracles: they disagree, or only one is
-    comparable. It is what the unjudged ceiling counts. When both oracles
-    are present but disagree, UsTaxes is still a mismatch if it is outside
-    the range they span (plus the tolerance): it disagrees with both.
+    `unjudged` means no oracle consensus (they disagree, or only one is
+    comparable) and depends only on the oracles; the expectations file
+    records which returns each field is unjudged on. When both oracles are
+    present but disagree, UsTaxes is still a mismatch if it is outside the
+    range they span (plus the tolerance): it disagrees with both.
     """
 
     field: str
@@ -134,9 +135,10 @@ class ScenarioResult:
     """A compared return, or an error and no fields.
 
     `harness` marks an error the harness or an oracle caused (the runner
-    could not map the input or read a line, or an oracle returned an invalid
-    amount), as opposed to UsTaxes rejecting, crashing on, or returning an
-    invalid amount for the return. Harness errors fail the run outright.
+    could not map the input or read a line, its output is malformed, or an
+    oracle returned an invalid amount), as opposed to UsTaxes rejecting,
+    crashing on, or returning an invalid amount for the return. Harness
+    errors fail the run outright.
     """
 
     scenario: dict[str, Any]
@@ -146,7 +148,7 @@ class ScenarioResult:
 
     @property
     def root(self) -> Optional[str]:
-        if self.error:
+        if self.error is not None:
             return "HARNESS" if self.harness else "ERROR"
         for f in self.fields:
             if f.mismatch:
@@ -160,10 +162,14 @@ def compare(
     pe: dict[str, Any],
     tc: dict[str, Any],
 ) -> ScenarioResult:
+    # Who caused a failure decides the exit code, so the checks run in this
+    # order: anything the runner or an oracle got wrong is a harness error,
+    # and only then is a UsTaxes error or invalid amount a UsTaxes finding.
+    def harness(message: str) -> ScenarioResult:
+        return ScenarioResult(scenario, message, [], harness=True)
+
     if "harness_error" in u:
-        return ScenarioResult(scenario, f"runner: {u['harness_error']}", [], harness=True)
-    if "error" in u:
-        return ScenarioResult(scenario, f"UsTaxes: {u['error']}", [])
+        return harness(f"runner: {u['harness_error']}")
 
     def amount(engine: str, field: str, value: Any) -> float:
         try:
@@ -171,19 +177,25 @@ def compare(
         except ValueError as exc:
             raise ValueError(f"{engine} {field}: {exc}") from exc
 
-    # Validate all required outputs even when the other oracles disagree.
-    # In particular, JSON.stringify serializes NaN or infinity as null.
-    # An invalid oracle amount is a harness failure; an invalid UsTaxes
-    # amount is a UsTaxes finding.
+    # Validate all oracle outputs, even when UsTaxes errored or the oracles
+    # disagree. JSON.stringify serializes NaN or infinity as null.
     try:
         pv = {f: amount("PolicyEngine", f, pe.get(f)) for f in FIELDS}
         tv = {f: amount("Tax-Calculator", f, tc.get(f)) for f in FIELDS}
         extra_refundable = pe.get("_other_refundable")
         amount("PolicyEngine", "_other_refundable", extra_refundable)
     except ValueError as exc:
-        return ScenarioResult(scenario, str(exc), [], harness=True)
+        return harness(str(exc))
+    if "error" in u:
+        if set(u) != {"error"}:
+            return harness(f"runner: malformed error output {sorted(u)}")
+        return ScenarioResult(scenario, f"UsTaxes: {u['error']}", [])
+    # The runner always writes exactly these keys; anything else is its bug.
+    if set(u) != set(FIELDS):
+        missing, extra = sorted(set(FIELDS) - set(u)), sorted(set(u) - set(FIELDS))
+        return harness(f"runner: output fields missing {missing}, unexpected {extra}")
     try:
-        uv = {f: amount("UsTaxes", f, u.get(f)) for f in FIELDS}
+        uv = {f: amount("UsTaxes", f, u[f]) for f in FIELDS}
     except ValueError as exc:
         return ScenarioResult(scenario, str(exc), [])
 

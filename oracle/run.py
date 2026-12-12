@@ -11,6 +11,8 @@ ignored. Other mismatches on the same return still fail. A few returns
 per unexpected field are shrunk to a smaller example.
 
 Exit status (the first that applies):
+  2  bad arguments
+  1  an uncaught exception, or shrinking failed (even with findings)
   5  the harness or an oracle failed on some returns: the runner could not
      map an input or read a form line, an oracle returned an invalid amount,
      or (on the corpus) a field went unjudged on a return where
@@ -18,11 +20,10 @@ Exit status (the first that applies):
   3  findings: a return is unexplained (a UsTaxes mismatch, or UsTaxes
      rejecting, crashing on or returning an invalid amount for a return)
   4  only with --strict: something recorded may be fixed (a known issue or
-     waiver that matched nothing, a waived field that no longer mismatches,
+     waiver that matched nothing, a waived field that now matches the oracles,
      or a recorded unjudged field that is now judged)
   0  none of the above
-  anything else (1 for an uncaught exception or a failed shrink, 2 for bad
-  arguments) also means the harness itself failed.
+1, 2 and 5 mean the harness itself failed.
 """
 
 from __future__ import annotations
@@ -138,7 +139,7 @@ class YearRun:
         return unused_expectations(self.expectations, self.cases) if self.from_corpus else []
 
     def stale_fields(self) -> list[tuple[str, str]]:
-        """Waived fields that no longer mismatch on a return that used its waiver."""
+        """Waived fields that now match the oracles on a return that used its waiver."""
         return stale_fields(self.expectations, self.cases, self.results) if self.from_corpus else []
 
     def unjudged(self) -> Unjudged:
@@ -180,7 +181,7 @@ def verdict(runs: list[YearRun], strict: bool) -> tuple[int, list[str]]:
         if unused := yr.unused():
             maybe_fixed.append(f"{yr.year}: {len(unused)} unused expectation(s)")
         if fields := yr.stale_fields():
-            maybe_fixed.append(f"{yr.year}: {len(fields)} waived field(s) that no longer mismatch")
+            maybe_fixed.append(f"{yr.year}: {len(fields)} waived field(s) that now match the oracles")
         if under := yr.unjudged_under():
             maybe_fixed.append(f"{yr.year}: recorded unjudged fields that are now judged {_ids(under)}")
     reasons = harness + findings + maybe_fixed
@@ -390,8 +391,7 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
         if now_matching:
             lines += [
                 "",
-                f"⚠ {len(now_matching)} waived {yr.year} field(s) no longer mismatch (they match, or the "
-                f"oracles now disagree). Remove them from `{rel}`:",
+                f"⚠ {len(now_matching)} waived {yr.year} field(s) now match the oracles. Remove them from `{rel}`:",
                 "",
             ]
             lines += [f"- `{sid}`: `{name}`" for sid, name in now_matching]
@@ -414,13 +414,13 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
         for name in FIELDS:
             differ, outside = reasons[name, ORACLES_DIFFER], reasons[name, OUTSIDE_BOTH]
             missing = reasons[name, NO_SECOND_ORACLE]
-            cap = "—" if rec is None else str(len(rec.get(name, ())))
+            recorded_cell = "—" if rec is None else str(len(rec.get(name, ())))
             if name in over:
-                cap += f" ⚠ {len(over[name])} new"
+                recorded_cell += f" ⚠ {len(over[name])} new"
             if name in under:
-                cap += f" ⚠ {len(under[name])} now judged"
+                recorded_cell += f" ⚠ {len(under[name])} now judged"
             if differ or outside or missing or (rec and name in rec):
-                lines.append(f"| {yr.year} | `{name}` | {differ} | {outside} | {missing} | {cap} |")
+                lines.append(f"| {yr.year} | `{name}` | {differ} | {outside} | {missing} | {recorded_cell} |")
         if over:
             lines += ["", f"⚠ Newly unjudged in {yr.year}: {_ids(over, limit=10)}"]
 
@@ -494,13 +494,13 @@ def main() -> None:
         "--strict",
         action="store_true",
         help="on the checked-in corpus, also fail (exit 4) when something recorded may be fixed: a known "
-        "issue or waiver matched nothing, a waived field no longer mismatches, or a recorded unjudged "
+        "issue or waiver matched nothing, a waived field now matches the oracles, or a recorded unjudged "
         "field is now judged",
     )
     ap.add_argument(
         "--update-expectations",
         action="store_true",
-        help="remove unused waivers, waived fields that no longer mismatch, and recorded unjudged fields "
+        help="remove unused waivers, waived fields that now match the oracles, and recorded unjudged fields "
         "that are now judged; never adds a waiver or changes a recorded value. Refused unless the run "
         "has no harness errors, findings or shrink failure.",
     )

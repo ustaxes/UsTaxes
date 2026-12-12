@@ -40,9 +40,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its older run. Push, weekly and manual runs on
+# master each get their own group, and a run in progress always finishes
+# (GitHub may still drop an older one that is only queued).
 concurrency:
-  group: oracle-${{ github.ref }}
-  cancel-in-progress: true
+  group: oracle-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   oracle:
@@ -71,6 +74,8 @@ jobs:
         env:
           # Fail instead of skipping the engine and runner tests.
           ORACLE_REQUIRE_ENGINES: '1'
+          # UsTaxes values are checked below, advisory like the corpus.
+          ORACLE_SKIP_USTAXES_VALUES: '1'
         run: oracle/.venv/bin/python -m unittest discover -s oracle
       - name: Run 2025 corpus
         run: |
@@ -81,12 +86,19 @@ jobs:
           case "$code" in
             0) ;;
             3) echo "::warning title=Oracle::Unexplained UsTaxes disagreements with the oracles. See the job summary or the oracle-report artifact." ;;
-            4) echo "::warning title=Oracle::Something recorded in oracle/expectations may be fixed (a known issue or waiver that matched nothing, a waived field that no longer mismatches, or an unjudged field that is now judged). See the job summary." ;;
+            4) echo "::warning title=Oracle::Something recorded in oracle/expectations may be fixed (a known issue or waiver that matched nothing, a waived field that now matches the oracles, or an unjudged field that is now judged). See the job summary." ;;
             5) echo "::error title=Oracle::The harness or an oracle failed on some returns (or a field went unjudged where it wasn't before). This is not a UsTaxes finding; see the job summary."
                exit "$code" ;;
             *) echo "::error title=Oracle::The oracle harness failed (exit $code); see this step's log."
                exit "$code" ;;
           esac
+      - name: Check UsTaxes against hand-computed returns
+        env:
+          ORACLE_REQUIRE_ENGINES: '1'
+        run: |
+          if ! oracle/.venv/bin/python -m unittest discover -s oracle -k UsTaxesGoldenTest; then
+            echo "::warning title=Oracle::UsTaxes differs from a hand-computed return (UsTaxesGoldenTest). See this step's log."
+          fi
       - name: Summarize report
         if: always()
         run: |

@@ -53,8 +53,11 @@ const MAIN_MODULES: Record<number, string> = {
 const loadCreate1040 = (year: number): Create1040 => {
   // Resolved through tsconfig-paths at run time (see oracle/engines.py).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const mod = require(MAIN_MODULES[year]) as { create1040: Create1040 }
-  return mod.create1040
+  const mod = require(MAIN_MODULES[year]) as { create1040?: unknown }
+  if (typeof mod.create1040 !== 'function') {
+    throw harnessError(`no create1040 in ${MAIN_MODULES[year]}`)
+  }
+  return mod.create1040 as Create1040
 }
 
 /** An error the runner caused, not UsTaxes: reported as a harness failure. */
@@ -392,6 +395,10 @@ const run = (
 ): Record<string, number | string> => {
   const result = create1040(info, [])
   if (isLeft(result)) {
+    // A UsTaxes finding, not a harness error: every return is in scope
+    // (validate_scenario checks that before the runner sees it), so UsTaxes
+    // rejecting one is a UsTaxes bug. If the runner built returns wrong,
+    // UsTaxesRunnerTest fails on its plain returns being rejected.
     return { error: `validation: ${String(result.left)}` }
   }
   // Typed as Y2025; other years' F1040 classes differ, and their reads go

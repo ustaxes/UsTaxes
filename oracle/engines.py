@@ -214,7 +214,8 @@ def run_policyengine(year: int, scenarios: list[Scenario]) -> dict[str, dict[str
             "amt": v["alternative_minimum_tax"][k],
             # Assumes CTC/ODC are the only non-refundable credits these inputs
             # earn, so the capped total is line 19. Any other credit would
-            # make the oracles differ here (unjudged, counted in the report).
+            # make the oracles differ here (unjudged; on the corpus, an
+            # unrecorded unjudged field fails the run as a harness error).
             "nonrefundable_ctc_odc": v["income_tax_capped_non_refundable_credits"][k],
             "se_tax": se_tax[k],
             "additional_medicare": v["additional_medicare_tax"][k],
@@ -289,6 +290,10 @@ def run_taxcalc(year: int, scenarios: list[Scenario]) -> dict[str, dict[str, Any
 
     df = pd.DataFrame([_tc_row(year, k, s) for k, s in enumerate(scenarios)])
     rec = tc.Records(data=df, start_year=year, gfactors=None, weights=None, adjust_ratios=None)
+    # Tax-Calculator treats an input column it doesn't know as 0. Fail
+    # instead, so an upgrade that renames one can't silently zero it.
+    if rec.IGNORED_VARS:
+        raise ValueError(f"Tax-Calculator ignored input columns {sorted(rec.IGNORED_VARS)}")
     policy = tc.Policy()
     # Tax-Calculator models partial EITC/ACTC take-up stochastically by
     # default. A return preparer computes the credit for everyone eligible.
