@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -54,10 +55,30 @@ def write(corpus: dict[str, Any], path: Path) -> None:
     path.write_text(text)
 
 
+def check(data: dict[str, Any], year: int) -> None:
+    """Catch a truncated, hand-edited or duplicated corpus before running it."""
+    if data["year"] != year:
+        raise ValueError(f"corpus is for {data['year']}, not {year}")
+    ids = [s["id"] for s in data["scenarios"]]
+    dupes = sorted(sid for sid, n in Counter(ids).items() if n > 1)
+    if dupes:
+        raise ValueError(f"duplicate scenario ids: {dupes[:5]}")
+    gen = data["generator"]
+    n_random = sum(1 for sid in ids if sid.startswith(f"r{gen['seed']}-"))
+    if n_random != gen["random"]:
+        raise ValueError(f"{n_random} random returns, but the generator header says {gen['random']}")
+    if gen["boundaries"] and not any(sid.startswith(f"b{year}-") for sid in ids):
+        raise ValueError("the generator header lists threshold returns, but there are none")
+    if n_random + gen["boundaries"] * sum(1 for sid in ids if sid.startswith(f"b{year}-")) != len(ids):
+        raise ValueError("returns that are neither random nor threshold returns")
+
+
 def load(year: int) -> list[Scenario]:
     data = json.loads(corpus_path(year).read_text())
-    if data["year"] != year:
-        raise ValueError(f"{corpus_path(year)} is for {data['year']}, not {year}")
+    try:
+        check(data, year)
+    except ValueError as exc:
+        raise ValueError(f"{corpus_path(year)}: {exc}") from exc
     return data["scenarios"]
 
 

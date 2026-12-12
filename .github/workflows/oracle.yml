@@ -1,11 +1,20 @@
 # Differential test of the Y2025 federal calculations against PolicyEngine-US
-# and Tax-Calculator (see oracle/README.md). Advisory: a disagreement that
-# oracle/expectations/ does not record raises a warning, not a failed check.
+# and Tax-Calculator (see oracle/README.md).
+#
+# The corpus run is advisory: findings (exit 3) and, with --strict, recorded
+# issues that may be fixed (exit 4) raise a warning but leave the job green.
+# A harness failure (any other non-zero exit: a crash, a broken engine
+# install, a runner that won't load) fails the job, as do the harness's own
+# unit tests and type check.
+#
+# On a pull request, GitHub tests the PR merged into master, so a PR that
+# hasn't changed can get a different result after master moves. The push
+# and weekly runs catch that drift on master itself.
 name: Oracle
 on:
   pull_request:
     branches: [master]
-    paths:
+    paths: &paths
       - 'src/core/**'
       # Shared form modules (F1040Base, errors, ...) that Y2025 imports.
       - 'src/forms/*.ts'
@@ -15,6 +24,12 @@ on:
       - 'package-lock.json'
       - 'tsconfig*.json'
       - '.github/workflows/oracle.yml'
+  push:
+    branches: [master]
+    paths: *paths
+  schedule:
+    - cron: '23 7 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,6 +44,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Type-check the UsTaxes runner
+        run: npx tsc -p oracle
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -37,23 +54,28 @@ jobs:
         run: |
           uv venv --python 3.12 oracle/.venv
           uv pip install --python oracle/.venv/bin/python -r oracle/requirements.txt
-      - name: Test oracle comparison and waivers
+      - name: Test the harness
         run: oracle/.venv/bin/python -m unittest discover -s oracle
-      # Advisory, not a merge gate: a failing corpus run marks this step
-      # failed and adds a warning, but the job still passes. The report is in
-      # the job summary and the uploaded artifact.
       - name: Run 2025 corpus
-        id: corpus
-        continue-on-error: true
-        run: oracle/.venv/bin/python oracle/run.py --year 2025
+        run: |
+          set +e
+          oracle/.venv/bin/python oracle/run.py --year 2025 --strict
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            3) echo "::warning title=Oracle::Unexplained disagreements with the oracles. See the job summary or the oracle-report artifact." ;;
+            4) echo "::warning title=Oracle::A known issue or recorded expectation matched nothing and may be fixed. See the job summary." ;;
+            *) echo "::error title=Oracle::The oracle harness failed (exit $code); see this step's log."
+               exit "$code" ;;
+          esac
       - name: Summarize report
         if: always()
         run: |
           if [ -f oracle/out/report.md ]; then
             cat oracle/out/report.md >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ "${{ steps.corpus.outcome }}" = "failure" ]; then
-            echo "::warning title=Oracle::Unexplained disagreements with the oracles. See the job summary or the oracle-report artifact."
+          else
+            echo "No oracle report was written; see the job log." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload report
         if: always()
@@ -61,3 +83,4 @@ jobs:
         with:
           name: oracle-report
           path: oracle/out/
+          if-no-files-found: ignore

@@ -1,9 +1,11 @@
-"""Oracle engine adapters: PolicyEngine-US and PSL Tax-Calculator.
+"""Engine adapters: UsTaxes (via ustaxes_runner.ts), PolicyEngine-US and
+PSL Tax-Calculator.
 
 Each `run_*` function takes a tax year and a list of scenarios (see
-scenarios.py; already `normalize`d) and returns {scenario_id: {field: value}} using the same field names as
-ustaxes_runner.ts. Both engines are batched: one simulation covers every
-scenario, which is far faster than one simulation per return.
+scenarios.py; already `normalize`d) and returns {scenario_id: {field: value}}
+using the field names in compare.FIELDS. `run_ustaxes` also takes a work
+directory and the UsTaxes checkout to test. All three are batched: one run
+covers every scenario, which is far faster than one run per return.
 """
 
 from __future__ import annotations
@@ -11,7 +13,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import warnings
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,6 @@ import numpy as np
 from scenarios import Scenario
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-warnings.filterwarnings("ignore")
 
 
 def _filers(s: Scenario) -> int:
@@ -33,9 +33,11 @@ def _filers(s: Scenario) -> int:
 
 
 def ss_wage_base(year: int) -> float:
-    from policyengine_us import CountryTaxBenefitSystem
+    # The shared instance that Simulation also uses: building a new
+    # CountryTaxBenefitSystem takes most of a minute.
+    from policyengine_us.system import system
 
-    return float(CountryTaxBenefitSystem().parameters(f"{year}-01-01").gov.irs.payroll.social_security.cap)
+    return float(system.parameters(f"{year}-01-01").gov.irs.payroll.social_security.cap)
 
 
 def run_ustaxes(
@@ -49,6 +51,8 @@ def run_ustaxes(
     workdir.mkdir(parents=True, exist_ok=True)
     inp = workdir / "ustaxes_in.json"
     out = workdir / "ustaxes_out.json"
+    # Never read a previous run's output if the runner writes nothing.
+    out.unlink(missing_ok=True)
     inp.write_text(json.dumps({"year": year, "ssWageBase": ss_wage_base(year), "scenarios": scenarios}))
     env = {
         **os.environ,
@@ -141,7 +145,8 @@ def _pe_situation(year: int, scenarios: list[Scenario]) -> tuple[dict[str, Any],
         groups["tax_units"][f"tu{k}"] = {
             "members": members,
             "filing_status": {Y: PE_FILING_STATUS[s["filingStatus"]]},
-            # MFS scenarios lived apart from the spouse all year.
+            # Set for every return; it matters only for MFS, whose scenarios
+            # mean the spouses lived apart all year.
             "cohabitating_spouses": {Y: False},
             # Pin take-up so an engine upgrade cannot change it: a preparer
             # claims the EITC for everyone eligible, and nobody here is
@@ -207,7 +212,9 @@ def run_policyengine(year: int, scenarios: list[Scenario]) -> dict[str, dict[str
             "taxable_income": v["taxable_income"][k],
             "regular_tax": v["income_tax_main_rates"][k] + v["capital_gains_tax"][k],
             "amt": v["alternative_minimum_tax"][k],
-            # Only CTC/ODC are in scope, so the capped total is line 19.
+            # Assumes CTC/ODC are the only non-refundable credits these inputs
+            # earn, so the capped total is line 19. Any other credit would
+            # make the oracles differ here (unjudged, counted in the report).
             "nonrefundable_ctc_odc": v["income_tax_capped_non_refundable_credits"][k],
             "se_tax": se_tax[k],
             "additional_medicare": v["additional_medicare_tax"][k],

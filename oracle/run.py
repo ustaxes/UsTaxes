@@ -10,8 +10,15 @@ Exact, reviewed discrepancies for specific inputs and field values are
 ignored. Other mismatches on the same return still fail. A few returns
 per unexpected field are shrunk to a smaller example.
 
-Exit status: 1 if any return is unexplained (or, with --strict, if a known
-issue or a recorded expectation matched nothing and may be fixed), else 0.
+Exit status:
+  0  no findings
+  3  findings: a return is unexplained, or (on the corpus) more fields went
+     unjudged than oracle/expectations/ allows
+  4  only with --strict: something recorded may be fixed (a known issue,
+     waiver or waived field that matched nothing, or an unjudged ceiling
+     that can drop)
+  anything else (1 for an uncaught exception, 2 for bad arguments) means
+  the harness itself failed.
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ import os
 import platform
 import subprocess
 import sys
+import traceback
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from importlib.metadata import version
@@ -36,15 +44,26 @@ from engines import REPO_ROOT, run_policyengine, run_taxcalc, run_ustaxes  # noq
 from known_issues import (  # noqa: E402
     KNOWN_ISSUES,
     Expectation,
+    Expectations,
     KnownIssue,
     Triage,
     load_expectations,
+    pruned,
+    stale_fields,
     triage,
+    unjudged_counts,
+    unjudged_over,
+    unjudged_under,
     unused_expectations,
+    write_expectations,
 )
 from scenarios import Scenario, normalize, random_scenarios, shrink_candidates  # noqa: E402
 
 ORDER = ["ERROR"] + FIELDS
+
+EXIT_OK = 0
+EXIT_FINDINGS = 3
+EXIT_MAYBE_FIXED = 4
 
 
 @dataclass
@@ -59,28 +78,85 @@ class YearRun:
     year: int
     source: str
     from_corpus: bool
-    expectations: dict[str, Expectation]
+    exp: Expectations
     results: dict[str, ScenarioResult]
     cases: dict[str, Triage] = field(default_factory=dict)
     known: dict[str, list[ScenarioResult]] = field(default_factory=lambda: defaultdict(list))
     unexplained: list[ScenarioResult] = field(default_factory=list)
     shrunk: dict[str, list[ScenarioResult]] = field(default_factory=lambda: defaultdict(list))
+    shrink_error: Optional[str] = None
+
+    @property
+    def expectations(self) -> dict[str, Expectation]:
+        return self.exp.returns
 
     @property
     def clean(self) -> int:
         return sum(1 for r in self.results.values() if r.root is None)
 
+    def by_root(self) -> dict[str, list[ScenarioResult]]:
+        out: dict[str, list[ScenarioResult]] = defaultdict(list)
+        for r in self.unexplained:
+            out[self.cases[r.scenario["id"]].unexpected_root].append(r)
+        return out
+
     def stale(self) -> list[KnownIssue]:
         matched = {case.known_issue for case in self.cases.values()}
         return [i for i in KNOWN_ISSUES if self.year in i.years and i.id not in matched]
 
+    # The checks below compare against the whole checked-in corpus, so they
+    # mean nothing on --random inputs.
+
     def unused(self) -> list[str]:
-        """Expectations no return used. Only meaningful on the full corpus."""
+        """Expectations no return used."""
         return unused_expectations(self.expectations, self.cases) if self.from_corpus else []
+
+    def stale_fields(self) -> list[tuple[str, str]]:
+        """Waived fields that no longer mismatch on a return that used its waiver."""
+        return stale_fields(self.expectations, self.cases, self.results) if self.from_corpus else []
+
+    def unjudged(self) -> Counter[str]:
+        return unjudged_counts(self.results.values())
+
+    def unjudged_over(self) -> dict[str, tuple[int, int]]:
+        if not self.from_corpus or self.exp.unjudged is None:
+            return {}
+        return unjudged_over(self.exp.unjudged, self.unjudged())
+
+    def unjudged_under(self) -> dict[str, tuple[int, int]]:
+        if not self.from_corpus or self.exp.unjudged is None:
+            return {}
+        return unjudged_under(self.exp.unjudged, self.unjudged())
+
+
+def verdict(runs: list[YearRun], strict: bool) -> tuple[int, list[str]]:
+    """Exit status and the reasons for it (see the module docstring)."""
+    findings, maybe_fixed = [], []
+    for yr in runs:
+        if yr.unexplained:
+            findings.append(f"{yr.year}: {len(yr.unexplained)} unexplained return(s)")
+        if over := yr.unjudged_over():
+            findings.append(f"{yr.year}: more unjudged fields than recorded {over}")
+        if stale := yr.stale():
+            maybe_fixed.append(f"{yr.year}: known issues that matched nothing {[i.id for i in stale]}")
+        if unused := yr.unused():
+            maybe_fixed.append(f"{yr.year}: {len(unused)} unused expectation(s)")
+        if fields := yr.stale_fields():
+            maybe_fixed.append(f"{yr.year}: {len(fields)} waived field(s) that now match")
+        if under := yr.unjudged_under():
+            maybe_fixed.append(f"{yr.year}: unjudged ceilings can drop {under}")
+    if findings:
+        return EXIT_FINDINGS, findings + maybe_fixed
+    if strict and maybe_fixed:
+        return EXIT_MAYBE_FIXED, maybe_fixed
+    return EXIT_OK, maybe_fixed
 
 
 def evaluate(cfg: Config, year: int, scenarios: list[Scenario], tag: str) -> dict[str, ScenarioResult]:
     scenarios = [normalize(s) for s in scenarios]
+    dupes = sorted(sid for sid, n in Counter(s["id"] for s in scenarios).items() if n > 1)
+    if dupes:
+        raise ValueError(f"duplicate scenario ids: {dupes[:5]}")
     print(f"[{year} {tag}] {len(scenarios)} returns: UsTaxes…", flush=True)
     u = run_ustaxes(year, scenarios, cfg.out / "work", cfg.root)
     print(f"[{year} {tag}] PolicyEngine…", flush=True)
@@ -97,7 +173,11 @@ def shrink(
     expectations: dict[str, Expectation],
     max_rounds: int = 25,
 ) -> list[tuple[str, ScenarioResult]]:
-    """Simplify each return while the same field is still unexpected."""
+    """Simplify each return while its first unexpected field keeps the same name.
+
+    A candidate is a new input with no waiver, so a reduced example can show
+    a known bug in that same field.
+    """
     current = {r.scenario["id"]: (triage(r, expectations).unexpected_root, r) for r in failing}
     for rnd in range(max_rounds):
         cands = [(key, c) for key, (_, r) in current.items() if r.error is None for c in shrink_candidates(r.scenario)]
@@ -122,21 +202,30 @@ def shrink(
 
 
 def run_year(cfg: Config, year: int, scenarios: list[Scenario], source: str, from_corpus: bool) -> YearRun:
-    expectations = load_expectations(year)
-    yr = YearRun(year, source, from_corpus, expectations, evaluate(cfg, year, scenarios, "main"))
-    by_root: dict[str, list[ScenarioResult]] = defaultdict(list)
+    exp = load_expectations(year)
+    yr = YearRun(year, source, from_corpus, exp, evaluate(cfg, year, scenarios, "main"))
     for sid, r in yr.results.items():
-        case = triage(r, expectations)
+        case = triage(r, exp.returns)
         yr.cases[sid] = case
         if case.unexpected_root is not None:
             yr.unexplained.append(r)
-            by_root[case.unexpected_root].append(r)
         elif case.known_issue is not None:
             yr.known[case.known_issue].append(r)
-    picks = [r for rs in by_root.values() for r in rs[: cfg.examples]]
-    for root, r in shrink(cfg, year, picks, expectations) if picks else []:
-        yr.shrunk[root].append(r)
     return yr
+
+
+def shrink_year(cfg: Config, yr: YearRun) -> None:
+    """Reduce a few unexplained returns per field. A failure here is recorded
+    on `yr` (and re-raised by main) rather than losing the main results."""
+    picks = [r for rs in yr.by_root().values() for r in rs[: cfg.examples]]
+    if not picks:
+        return
+    try:
+        for root, r in shrink(cfg, yr.year, picks, yr.expectations):
+            yr.shrunk[root].append(r)
+    except Exception as exc:
+        yr.shrink_error = f"{type(exc).__name__}: {exc}"
+        raise
 
 
 # --------------------------------------------------------------------------
@@ -144,26 +233,29 @@ def run_year(cfg: Config, year: int, scenarios: list[Scenario], source: str, fro
 # --------------------------------------------------------------------------
 
 
-def _git(root: Path, *args: str) -> str:
+def _output(cmd: list[str], cwd: Optional[Path] = None) -> str:
     try:
-        return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
-    except Exception:
-        return "unknown"
+        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return f"unknown ({type(exc).__name__})"
+
+
+def _git(root: Path, *args: str) -> str:
+    return _output(["git", *args], root)
 
 
 def _node_version() -> str:
-    try:
-        return subprocess.run(["node", "--version"], capture_output=True, text=True, check=True).stdout.strip()
-    except Exception:
-        return "unknown"
+    return _output(["node", "--version"])
 
 
 def _branch(cfg: Config) -> str:
-    # GitHub Actions checks out pull requests detached; it names the branch
-    # in GITHUB_HEAD_REF. That only describes this repo, not --ustaxes-root.
+    # GitHub Actions tests a pull request as a detached merge commit of the
+    # PR branch (GITHUB_HEAD_REF) into its base (GITHUB_BASE_REF), so the
+    # commit below is that merge, not a commit on the PR branch. This only
+    # describes this repo, not --ustaxes-root.
     pr_branch = os.environ.get("GITHUB_HEAD_REF")
     if pr_branch and cfg.root == REPO_ROOT.resolve():
-        return pr_branch
+        return f"{pr_branch} merged into {os.environ.get('GITHUB_BASE_REF', 'its base')}"
     return _git(cfg.root, "rev-parse", "--abbrev-ref", "HEAD")
 
 
@@ -211,7 +303,7 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
         "",
         "## Summary",
         "",
-        "| Year | Source | Returns | No mismatches | Known issues | **Unexplained** |",
+        "| Year | Source | Returns | No mismatches | Known issues only | **Unexplained** |",
         "|---|---|---:|---:|---:|---:|",
     ]
     for yr in runs:
@@ -220,7 +312,15 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
             f"| {yr.year} | {yr.source} | {len(yr.results)} | {yr.clean} | {known} | **{len(yr.unexplained)}** |"
         )
 
-    lines += ["", "## Known issues", "", "| Issue | Year | Returns | Description | Tracking |", "|---|---|---:|---|---|"]
+    lines += [
+        "",
+        "## Known issues",
+        "",
+        "Returns: returns whose only mismatches are this issue's recorded ones.",
+        "",
+        "| Issue | Year | Returns | Description | Tracking |",
+        "|---|---|---:|---|---|",
+    ]
     for yr in runs:
         stale = {issue.id for issue in yr.stale()}
         for issue in KNOWN_ISSUES:
@@ -229,34 +329,59 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
                 flag = " ⚠ matched nothing — fixed?" if issue.id in stale else ""
                 lines.append(f"| `{issue.id}`{flag} | {yr.year} | {n} | {issue.summary} | {issue.tracking} |")
     for yr in runs:
+        rel = f"oracle/expectations/y{yr.year}.json"
         unused = yr.unused()
         if unused:
             lines += [
                 "",
                 f"⚠ {len(unused)} recorded {yr.year} expectation(s) matched nothing — fixed? "
-                f"Remove them from `oracle/expectations/y{yr.year}.json`:",
+                f"Remove them from `{rel}` (`run.py --update-expectations` does this):",
                 "",
             ]
             lines += [f"- `{sid}` ({yr.expectations[sid].issue})" for sid in unused]
+        now_matching = yr.stale_fields()
+        if now_matching:
+            lines += [
+                "",
+                f"⚠ {len(now_matching)} waived {yr.year} field(s) now match. Remove them from `{rel}`:",
+                "",
+            ]
+            lines += [f"- `{sid}`: `{name}`" for sid, name in now_matching]
 
-    lines += ["", "## Unjudged fields", "", "| Year | Field | Oracles differ | No second comparable oracle |", "|---|---|---:|---:|"]
+    lines += [
+        "",
+        "## Unjudged fields",
+        "",
+        "Fields where the oracles differ, or only one is comparable, are not judged.",
+        "On the corpus, more than the recorded ceiling fails the run.",
+        "",
+        "| Year | Field | Oracles differ | No second comparable oracle | Ceiling |",
+        "|---|---|---:|---:|---:|",
+    ]
     for yr in runs:
-        unjudged = Counter((f.field, f.judgment) for r in yr.results.values() for f in r.fields if f.unjudged)
+        reasons = Counter((f.field, f.judgment) for r in yr.results.values() for f in r.fields if f.unjudged)
+        ceiling = yr.exp.unjudged if yr.from_corpus and yr.exp.unjudged is not None else None
+        over, under = yr.unjudged_over(), yr.unjudged_under()
         for name in FIELDS:
-            differ = unjudged[name, "oracles differ"]
-            missing = unjudged[name, "no second comparable oracle"]
-            if differ or missing:
-                lines.append(f"| {yr.year} | `{name}` | {differ} | {missing} |")
+            differ = reasons[name, "oracles differ"]
+            missing = reasons[name, "no second comparable oracle"]
+            cap = "—" if ceiling is None else str(ceiling.get(name, 0))
+            if name in over:
+                cap += " ⚠ exceeded"
+            elif name in under:
+                cap += " ⚠ can drop"
+            if differ or missing or (ceiling and name in ceiling):
+                lines.append(f"| {yr.year} | `{name}` | {differ} | {missing} | {cap} |")
 
     for yr in runs:
         lines += ["", f"## {yr.year}", ""]
         if not yr.unexplained:
             lines += ["No unexplained disagreements."]
             continue
-        by_root = Counter(case.unexpected_root for case in yr.cases.values() if case.unexpected_root is not None)
+        by_root = yr.by_root()
         lines += ["Unexplained returns by first unexpected field:", "", "| Field | Returns |", "|---|---:|"]
         for root in sorted(by_root, key=ORDER.index):
-            lines.append(f"| `{root}` | {by_root[root]} |")
+            lines.append(f"| `{root}` | {len(by_root[root])} |")
         errors: dict[str, int] = defaultdict(int)
         for r in yr.unexplained:
             if r.error:
@@ -264,9 +389,16 @@ def render(cfg: Config, runs: list[YearRun]) -> str:
         if errors:
             lines += ["", "Engine output errors:", ""]
             lines += [f"- {c} × `{e}`" for e, c in sorted(errors.items(), key=lambda x: -x[1])]
-        lines += ["", "### Minimal examples", ""]
-        for root in sorted(yr.shrunk, key=ORDER.index):
-            for r in yr.shrunk[root]:
+        if yr.shrink_error:
+            lines += ["", f"⚠ Shrinking failed (`{yr.shrink_error}`); examples are not reduced."]
+        if yr.shrunk:
+            lines += ["", "### Minimal examples", ""]
+            examples = yr.shrunk
+        else:
+            lines += ["", "### Examples (not reduced)", ""]
+            examples = {root: rs[:3] for root, rs in by_root.items()}
+        for root in sorted(examples, key=ORDER.index):
+            for r in examples[root]:
                 lines += [f"**`{root}`** — `{r.scenario['id']}`: {describe(r.scenario)}", ""]
                 lines += [f"Error: `{r.error}`"] if r.error else _field_table(r)
                 lines.append("")
@@ -299,7 +431,13 @@ def main() -> None:
     ap.add_argument(
         "--strict",
         action="store_true",
-        help="on the checked-in corpus, also fail when a known issue or expectation matched nothing",
+        help="on the checked-in corpus, also fail (exit 4) when something recorded matched nothing",
+    )
+    ap.add_argument(
+        "--update-expectations",
+        action="store_true",
+        help="remove unused waivers and waived fields that now match, and lower unjudged ceilings; "
+        "never adds or changes a waiver",
     )
     ap.add_argument(
         "--ustaxes-root",
@@ -309,8 +447,8 @@ def main() -> None:
     )
     ap.add_argument("--out", type=Path, default=REPO_ROOT / "oracle" / "out", help="report directory")
     args = ap.parse_args()
-    if args.strict and args.random is not None:
-        ap.error("--strict requires the checked-in corpus")
+    if args.random is not None and (args.strict or args.update_expectations):
+        ap.error("--strict and --update-expectations require the checked-in corpus")
 
     cfg = Config(root=args.ustaxes_root.resolve(), out=args.out.resolve(), examples=args.examples)
     cfg.out.mkdir(parents=True, exist_ok=True)
@@ -330,26 +468,42 @@ def main() -> None:
         write_raw(cfg, yr)
         runs.append(yr)
 
+    # Write the report before shrinking, which reruns every engine and can
+    # fail on its own; then again with the reduced examples.
     report = cfg.out / "report.md"
     report.write_text(render(cfg, runs))
-
-    unexplained = sum(len(yr.unexplained) for yr in runs)
-    stale = [(yr.year, i.id) for yr in runs for i in yr.stale()]
-    unused = [(yr.year, sid) for yr in runs for sid in yr.unused()]
+    shrink_failed = False
+    for yr in runs:
+        try:
+            shrink_year(cfg, yr)
+        except Exception:
+            traceback.print_exc()
+            shrink_failed = True
+    report.write_text(render(cfg, runs))
     print(f"wrote {report}")
-    print(
-        f"unexplained: {unexplained}"
-        + (f"; known issues that matched nothing: {stale}" if stale else "")
-        + (f"; unused expectations: {len(unused)}" if unused else "")
-    )
-    failed: Optional[str] = None
-    if unexplained:
-        failed = "unexplained disagreements"
-    elif args.strict and (stale or unused):
-        failed = "known issues or expectations that may be fixed"
-    if failed:
-        print(f"FAIL: {failed}", file=sys.stderr)
+
+    if args.update_expectations:
+        for yr in runs:
+            if yr.exp.path is None:
+                continue
+            new = pruned(yr.exp, yr.cases, yr.results, yr.unjudged())
+            write_expectations(yr.exp.path, new)
+            print(
+                f"{yr.exp.path.relative_to(REPO_ROOT)}: {len(yr.expectations)} -> {len(new.returns)} waivers; "
+                f"unjudged ceilings {new.unjudged}"
+            )
+
+    code, reasons = verdict(runs, strict=args.strict and not args.update_expectations)
+    for reason in reasons:
+        print(reason)
+    if shrink_failed:
+        print("FAIL: the harness failed while shrinking examples", file=sys.stderr)
         sys.exit(1)
+    if code == EXIT_FINDINGS:
+        print("FAIL: unexplained disagreements with the oracles", file=sys.stderr)
+    elif code == EXIT_MAYBE_FIXED:
+        print("FAIL (--strict): recorded issues may be fixed", file=sys.stderr)
+    sys.exit(code)
 
 
 if __name__ == "__main__":

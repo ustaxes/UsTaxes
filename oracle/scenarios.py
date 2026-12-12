@@ -67,8 +67,8 @@ INCOME_KEYS = [
 ]
 
 
-# Inputs the Y2020-Y2024 forms have no way to accept: Information has no
-# selfEmployedIncome or otherIncome (unemployment) there.
+# Inputs the Y2020-Y2024 forms ignore: they never read
+# Information.selfEmployedIncome or Information.otherIncome (unemployment).
 UNSUPPORTED_BEFORE_2025 = {"sePrimary", "seSpouse", "unemployment"}
 
 
@@ -83,7 +83,14 @@ def empty_income() -> dict[str, int]:
 
 
 def normalize(s: Scenario) -> Scenario:
-    """Fill omitted income keys with 0 (the corpus stores income sparsely)."""
+    """Fill omitted income keys with 0 (the corpus stores income sparsely).
+
+    An unknown income key is an error: every engine would ignore it, so the
+    return would quietly test nothing.
+    """
+    unknown = set(s.get("income", {})) - set(INCOME_KEYS)
+    if unknown:
+        raise ValueError(f"{s.get('id')}: unknown income keys {sorted(unknown)}")
     out = copy.deepcopy(s)
     out["income"] = {**empty_income(), **s.get("income", {})}
     out.setdefault("spouse", None)
@@ -187,8 +194,10 @@ def random_scenarios(n: int, seed: int, year: int = 2025) -> list[Scenario]:
 def shrink_candidates(s: Scenario) -> list[Scenario]:
     """Simpler variants of `s` for minimising a failing case.
 
-    Each candidate removes one thing (an income item, a dependent, the
-    spouse's income, blindness) or halves one amount toward a round number.
+    Each candidate zeroes one income item (zeroing ordinary dividends also
+    zeroes qualified dividends), rounds one amount to the nearest $1,000 (or
+    $10 under $1,000), drops one dependent, or clears one blindness flag. No
+    candidate equals `s`, and qualified dividends never exceed ordinary ones.
     """
     out: list[Scenario] = []
 
@@ -214,7 +223,9 @@ def shrink_candidates(s: Scenario) -> list[Scenario]:
                 c["income"]["qualifiedDividends"] = min(c["income"]["qualifiedDividends"], rounded)
             if k == "qualifiedDividends":
                 c["income"][k] = min(rounded, s["income"]["ordinaryDividends"])
-            out.append(c)
+            # Rounding qualified dividends up can clamp back to the input.
+            if c["income"] != s["income"]:
+                out.append(c)
     for i in range(len(s["dependents"])):
         if s["filingStatus"] == "HOH" and len(s["dependents"]) == 1:
             continue

@@ -31,7 +31,7 @@ FIELDS = [
 # The IRS Tax Table (taxable income under $100,000) and EIC Table are
 # computed at the midpoint of $50 bands (or narrower at the bottom); both
 # oracles use the exact formulas instead. A $25 offset at the top 2025
-# table rate (24%) is $6; the EIC phase-in rate tops out at 45%, or $11.25.
+# table rate (22%) is $5.50; the EIC phase-in rate tops out at 45%, or $11.25.
 # These tolerances absorb that, and nothing more.
 # Values are compared in whole dollars, as the form shows them, so the base
 # tolerance only absorbs two engines rounding the same cents differently.
@@ -137,7 +137,7 @@ def compare(
         uv = {f: amount("UsTaxes", f, u.get(f)) for f in FIELDS}
         pv = {f: amount("PolicyEngine", f, pe.get(f)) for f in FIELDS}
         tv = {f: amount("Tax-Calculator", f, tc.get(f)) for f in FIELDS}
-        extra_refundable = pe.get("_other_refundable", 0)
+        extra_refundable = pe.get("_other_refundable")
         amount("PolicyEngine", "_other_refundable", extra_refundable)
     except ValueError as exc:
         return ScenarioResult(scenario, str(exc), [])

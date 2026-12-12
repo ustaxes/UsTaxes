@@ -2,9 +2,12 @@
 
 Random log-uniform amounts almost never land on a phase-out start or a
 bracket edge, but off-by-one and wrong-constant bugs live there. Each target
-below produces returns at the threshold and $1 either side.
+below produces returns at the threshold and $1 either side; age edges,
+which have no amount, produce one return each.
 
-Threshold values come from PolicyEngine-US's parameter tree for the year.
+Most threshold values come from PolicyEngine-US's parameter tree for the
+year. The $100,000 Tax Table edge, the capital loss limits, the $2,500 ACTC
+earned-income floor and the senior deduction constants are hard-coded.
 That is safe even though PolicyEngine is also an oracle: a wrong parameter
 there only moves a test point off the exact edge; the verdict still comes
 from comparing both oracles against UsTaxes.
@@ -12,7 +15,7 @@ from comparing both oracles against UsTaxes.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Iterator
+from typing import Callable, Iterator
 
 from scenarios import Scenario, empty_income, supported_income
 
@@ -30,9 +33,9 @@ class Params:
     """The handful of PolicyEngine parameters the targets need."""
 
     def __init__(self, year: int) -> None:
-        from policyengine_us import CountryTaxBenefitSystem
+        from policyengine_us.system import system
 
-        root = CountryTaxBenefitSystem().parameters(f"{year}-01-01").gov.irs
+        root = system.parameters(f"{year}-01-01").gov.irs
         self.year = year
         self.irs = root
 
@@ -106,8 +109,8 @@ def _targets(p: Params) -> Iterator[Target]:
     y = p.year
     for fs, kids in (("S", 0), ("MFJ", 0), ("MFS", 0), ("HOH", 1)):
         std = p.std(fs)
-        # Ordinary brackets, the $100,000 Tax Table edge, and the 0%/15%
-        # capital gain breakpoints, all on taxable income.
+        # Ordinary brackets, the $100,000 Tax Table edge, and the 0%->15% and
+        # 15%->20% capital gain breakpoints, all on taxable income.
         edges = [(f"bracket{i + 1}", b) for i, b in enumerate(p.brackets(fs))]
         edges.append(("tax-table-edge", 100_000))
         for name, ti in edges:
@@ -180,8 +183,9 @@ def _targets(p: Params) -> Iterator[Target]:
         lim,
     )
 
-    # CTC phase-out start (AGI) and the $2,500 refundable-CTC earned income
-    # floor, with 1 and 3 children (3+ opens Schedule 8812 Part II-B).
+    # CTC phase-out start (AGI, 2 children) and the $2,500 refundable-CTC
+    # earned income floor with 1 and 3 children (3+ opens Schedule 8812
+    # Part II-B).
     for fs in ("HOH", "MFJ"):
         yield (
             f"{fs}/ctc-phase-out",
@@ -246,7 +250,3 @@ def boundary_scenarios(year: int) -> list[Scenario]:
             out.append(s)
     return out
 
-
-def describe_targets(year: int) -> list[dict[str, Any]]:
-    """Target names and thresholds, for the report and for debugging."""
-    return [{"name": n, "threshold": t} for n, _b, t in _targets(Params(year))]

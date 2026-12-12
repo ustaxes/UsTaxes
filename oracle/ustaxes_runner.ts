@@ -25,6 +25,10 @@ import {
   PlanType1099
 } from 'ustaxes/core/data'
 import { isLeft } from 'ustaxes/core/util'
+// Type only (erased at run time). Typing the attachments the runner reads
+// against Y2025 means `tsc -p oracle` fails if one is renamed, instead of
+// the read silently becoming 0.
+import type F1040Y2025 from 'ustaxes/forms/Y2025/irsForms/F1040'
 type Create1040 = (info: Information, assets: []) => unknown
 
 // Each year's F1040 is its own class; the runner reads lines by name. Only
@@ -283,12 +287,14 @@ export const toInformation = (s: Scenario): Information => {
 /**
  * Calls the first of `names` that `obj` has as a method. Line names move
  * between years (l11 vs l11a, l27 vs l27a), so each read lists them all.
- * An attachment that a year does not have (obj undefined) reads as 0; a form
- * that exists but has none of the names throws, so a renamed line fails
- * loudly instead of comparing as 0.
+ * A missing form throws, and so does a form that has none of the names, so a
+ * renamed form or line fails loudly instead of comparing as 0. A line that
+ * returns undefined is an intentionally blank tax line and reads as 0.
  */
 const line = (obj: unknown, ...names: string[]): number => {
-  if (obj === undefined || obj === null) return 0
+  if (obj === undefined || obj === null) {
+    throw new Error(`no form to read ${names.join('/')} from`)
+  }
   const o = obj as Record<string, unknown>
   for (const name of names) {
     const fn = o[name]
@@ -312,6 +318,44 @@ const optionalLine = (obj: unknown, name: string): number => {
   return typeof fn === 'function' ? line(obj, name) : 0
 }
 
+/**
+ * Schedule 2 lines for the taxes read from it: what actually reaches Form
+ * 1040, so a form that is computed but not carried to Schedule 2 still shows
+ * up. Line 4 sums both spouses' Schedule SE. Y2020 has no separate lines for
+ * these (its forms leave AMT and SE tax as TODOs), so it reads the forms.
+ */
+const SCHEDULE2_LINES: Record<number, Record<string, string> | undefined> = {
+  2021: { amt: 'l1', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
+  2022: { amt: 'l1', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
+  2023: { amt: 'l1', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
+  2024: { amt: 'l2', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' },
+  2025: { amt: 'l2', seTax: 'l4', addlMedicare: 'l11', niit: 'l12' }
+}
+
+const otherTaxes = (
+  f: F1040Y2025
+): { amt: number; seTax: number; addlMedicare: number; niit: number } => {
+  const lines = SCHEDULE2_LINES[TAX_YEAR]
+  if (lines === undefined) {
+    // These attachments are optional on Y2020's F1040: absent reads as 0.
+    const old = f as unknown as Record<string, unknown>
+    const attached = (obj: unknown, name: string) =>
+      obj === undefined ? 0 : line(obj, name)
+    return {
+      amt: attached(old.f6251, 'l11'),
+      seTax: attached(old.scheduleSE, 'l12'),
+      addlMedicare: attached(old.f8959, 'l18'),
+      niit: attached(old.f8960, 'l17')
+    }
+  }
+  return {
+    amt: line(f.schedule2, lines.amt),
+    seTax: line(f.schedule2, lines.seTax),
+    addlMedicare: line(f.schedule2, lines.addlMedicare),
+    niit: line(f.schedule2, lines.niit)
+  }
+}
+
 const run = (
   create1040: (info: Information) => unknown,
   s: Scenario
@@ -320,15 +364,13 @@ const run = (
   if (isLeft(result)) {
     return { error: `validation: ${String(result.left)}` }
   }
-  const [f] = result.right as [Record<string, unknown>]
-  const seTax = line(f.scheduleSE, 'l12')
-  const addlMedicare = line(f.f8959, 'l18')
-  const niit = line(f.f8960, 'l17')
+  // Other years' F1040 classes differ; the line reads below go by name.
+  const [f] = result.right as [F1040Y2025]
+  const { amt, seTax, addlMedicare, niit } = otherTaxes(f)
   const eitc = line(f, 'l27a', 'l27')
   const actc = line(f, 'l28')
   const totalTax = line(f, 'l24')
   return {
-    total_income: line(f, 'l9'),
     taxable_ss: line(f, 'l6b'),
     agi: line(f, 'l11a', 'l11'),
     standard_deduction: line(f, 'l12e', 'l12a', 'l12'),
@@ -336,7 +378,7 @@ const run = (
     senior_deduction: optionalLine(f, 'l13b'),
     taxable_income: line(f, 'l15'),
     regular_tax: line(f, 'l16'),
-    amt: line(f.f6251, 'l11'),
+    amt,
     nonrefundable_ctc_odc: line(f, 'l19'),
     se_tax: seTax,
     additional_medicare: addlMedicare,
@@ -355,8 +397,6 @@ const main = () => {
     console.error('Usage: ustaxes_runner.ts <in.json> <out.json>')
     process.exit(1)
   }
-  // Form classes log noisy warnings; keep stdout/stderr for real problems.
-  console.warn = () => undefined
   const input = JSON.parse(readFileSync(inPath, 'utf8')) as RunnerInput
   if (!(input.year in MAIN_MODULES)) {
     console.error(`No UsTaxes forms for ${input.year}`)
@@ -366,11 +406,17 @@ const main = () => {
   SS_WAGE_BASE = input.ssWageBase
   const create1040 = loadCreate1040(input.year)
   const out: Record<string, unknown> = {}
+  let stacks = 0
   for (const s of input.scenarios) {
     try {
       out[s.id] = run(create1040, s)
     } catch (e) {
-      out[s.id] = { error: `exception: ${(e as Error).message}` }
+      // The message groups errors in the report; print a few stack traces.
+      const message = e instanceof Error ? e.message : String(e)
+      out[s.id] = { error: `exception: ${message}` }
+      if (stacks++ < 3) {
+        console.error(`${s.id}:`, e instanceof Error ? e.stack : e)
+      }
     }
   }
   writeFileSync(outPath, JSON.stringify(out, null, 1))
