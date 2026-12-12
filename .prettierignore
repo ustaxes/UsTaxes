@@ -41,3 +41,7 @@ tsconfig.json
 
 # don't worry about generated files
 /src/core/data/validate-fns.js
+
+# oracle inputs and expected discrepancies: one scenario per line
+/oracle/corpus/
+/oracle/expectations/
