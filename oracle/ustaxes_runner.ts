@@ -8,9 +8,10 @@
  * with scenarios as produced by oracle/scenarios.py (income not sparse).
  * <out.json> maps scenario id to the comparison fields (see FIELDS in
  * oracle/compare.py), to {"error": "..."} if UsTaxes rejected the return,
- * threw, or returned an invalid amount (a UsTaxes finding), or to
- * {"harness_error": "..."} if the runner itself could not map the input or
- * find a form or line (a harness failure, whatever UsTaxes does).
+ * its code threw, or a line returned an invalid amount (a UsTaxes finding),
+ * or to {"harness_error": "..."} for anything else that failed: the input
+ * didn't match the scenario format, a form or line is missing, or the
+ * runner's own code threw (a harness failure, whatever UsTaxes does).
  */
 
 import { readFileSync, writeFileSync } from 'fs'
@@ -60,15 +61,41 @@ const loadCreate1040 = (year: number): Create1040 => {
   return mod.create1040 as Create1040
 }
 
-/** An error the runner caused, not UsTaxes: reported as a harness failure. */
-const harnessError = (message: string): Error =>
-  Object.assign(new Error(message), { harness: true })
-const isHarnessError = (e: unknown): boolean =>
-  e instanceof Error && (e as { harness?: unknown }).harness === true
+/**
+ * Errors are classified by where they were thrown. An error from UsTaxes'
+ * own code (create1040 or a line method) or an invalid line amount is tagged
+ * as a UsTaxes finding; anything else thrown while running a return is the
+ * runner's, so a harness failure. (A tag, not an Error subclass: with the ES5
+ * target, instanceof doesn't work on Error subclasses.)
+ */
+const usTaxesError = (e: unknown): Error =>
+  Object.assign(e instanceof Error ? e : new Error(String(e)), {
+    ustaxes: true
+  })
+const isUsTaxesError = (e: unknown): boolean =>
+  e instanceof Error && (e as { ustaxes?: unknown }).ustaxes === true
+const harnessError = (message: string): Error => new Error(message)
 const messageOf = (e: unknown): string =>
   e instanceof Error ? e.message : String(e)
 
 // Mirrors the scenario format documented in oracle/scenarios.py.
+const INCOME_KEYS = [
+  'wagesPrimary',
+  'wagesSpouse',
+  'sePrimary',
+  'seSpouse',
+  'interest',
+  'ordinaryDividends',
+  'qualifiedDividends',
+  'capGainDistributions',
+  'shortTermGain',
+  'longTermGain',
+  'taxablePension',
+  'unemployment',
+  'ssPrimary',
+  'ssSpouse'
+] as const
+type IncomeKey = (typeof INCOME_KEYS)[number]
 interface PersonFacts {
   age: number
   blind: boolean
@@ -79,21 +106,25 @@ interface Scenario {
   primary: PersonFacts
   spouse: PersonFacts | null
   dependents: { age: number; student: boolean }[]
-  income: {
-    wagesPrimary: number
-    wagesSpouse: number
-    sePrimary: number
-    seSpouse: number
-    interest: number
-    ordinaryDividends: number
-    qualifiedDividends: number
-    capGainDistributions: number
-    shortTermGain: number
-    longTermGain: number
-    taxablePension: number
-    unemployment: number
-    ssPrimary: number
-    ssSpouse: number
+  income: Record<IncomeKey, number>
+}
+
+// A key renamed on the Python side would read as undefined here, and
+// `undefined > 0` would silently drop that income.
+const checkIncome = (income: Record<string, unknown>): void => {
+  const keys = Object.keys(income)
+  const known: readonly string[] = INCOME_KEYS
+  const missing = known.filter((k) => !keys.includes(k))
+  const extra = keys.filter((k) => !known.includes(k))
+  if (missing.length > 0 || extra.length > 0) {
+    throw harnessError(
+      `income keys: missing [${missing.join(', ')}], unexpected [${extra.join(', ')}]`
+    )
+  }
+  for (const k of known) {
+    if (typeof income[k] !== 'number' || !Number.isFinite(income[k])) {
+      throw harnessError(`income ${k} is not a finite number`)
+    }
   }
 }
 
@@ -145,6 +176,7 @@ const BASIS = 100000
 const basisFor = (gain: number): number => Math.max(BASIS, -gain)
 
 const toInformation = (s: Scenario): Information => {
+  checkIncome(s.income)
   const inc = s.income
   const fs = FilingStatus[s.filingStatus]
   const P = PersonRole.PRIMARY
@@ -326,11 +358,16 @@ const line = <T extends object>(
   for (const name of names) {
     const fn = o[name]
     if (typeof fn === 'function') {
-      const v = (fn as () => unknown).call(obj)
+      let v: unknown
+      try {
+        v = (fn as () => unknown).call(obj)
+      } catch (e) {
+        throw usTaxesError(e)
+      }
       if (v === undefined) return 0 // an intentionally blank tax line
       if (typeof v !== 'number' || !Number.isFinite(v)) {
-        throw new Error(
-          `invalid amount on ${String(o.constructor.name)}.${name}`
+        throw usTaxesError(
+          new Error(`invalid amount on ${String(o.constructor.name)}.${name}`)
         )
       }
       return v
@@ -393,12 +430,18 @@ const run = (
   create1040: Create1040,
   info: Information
 ): Record<string, number | string> => {
-  const result = create1040(info, [])
+  let result: ReturnType<Create1040>
+  try {
+    result = create1040(info, [])
+  } catch (e) {
+    throw usTaxesError(e)
+  }
   if (isLeft(result)) {
     // A UsTaxes finding, not a harness error: every return is in scope
     // (validate_scenario checks that before the runner sees it), so UsTaxes
-    // rejecting one is a UsTaxes bug. If the runner built returns wrong,
-    // UsTaxesRunnerTest fails on its plain returns being rejected.
+    // rejecting one is a UsTaxes bug, and it only warns. A runner change
+    // that builds returns UsTaxes rejects shows up as ERROR returns in that
+    // PR's report; a change to the Information type fails `tsc -p oracle`.
     return { error: `validation: ${String(result.left)}` }
   }
   // Typed as Y2025; other years' F1040 classes differ, and their reads go
@@ -463,9 +506,9 @@ const main = () => {
     try {
       out[s.id] = run(create1040, info)
     } catch (e) {
-      out[s.id] = isHarnessError(e)
-        ? { harness_error: messageOf(e) }
-        : { error: `exception: ${messageOf(e)}` }
+      out[s.id] = isUsTaxesError(e)
+        ? { error: `exception: ${messageOf(e)}` }
+        : { harness_error: messageOf(e) }
       trace(s.id, e)
     }
   }

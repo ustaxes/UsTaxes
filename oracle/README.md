@@ -11,12 +11,14 @@ value is flagged when **both oracles agree with each other** and UsTaxes
 differs from them. A field with no oracle consensus (the oracles disagree,
 or only one is comparable) is **unjudged**, not a match. An unjudged field is
 still flagged if both oracles are present and UsTaxes is outside the range
-they span (it disagrees with both).
+they span by more than the tolerance (it disagrees with both).
 
-Errors are split by who caused them. UsTaxes rejecting a return, throwing,
-or returning a non-finite amount is a UsTaxes finding. The runner failing to
-map an input or find a form or line, or an oracle returning a missing or
-non-finite amount, is a harness failure (exit 5).
+Errors are split by who caused them. UsTaxes rejecting a return, its code
+throwing, or one of its lines returning a non-finite amount is a UsTaxes
+finding. Anything else is a harness failure (exit 5): the input doesn't
+match the runner's scenario format, a form or line is missing, the runner's
+own code throws or writes a malformed output, or an oracle returns a missing
+or non-finite amount.
 
 The checked-in `expectations/y2025.json` records the discrepancies present
 on master at `baseline_revision`. Each entry records a scenario ID, a hash of
@@ -44,7 +46,10 @@ report in its job summary and uploads it as the `oracle-report` artifact. A
 harness failure fails the job: exit 5 (see above), any other non-zero exit (a
 crash, a broken engine install, a runner that won't load), a failing harness
 unit test, or a runner type or lint error. CI sets `ORACLE_REQUIRE_ENGINES=1`
-so the engine and runner unit tests fail rather than skip. The workflow runs
+so the engine and runner unit tests fail rather than skip. The exception is
+`UsTaxesGoldenTest` (UsTaxes against hand-computed returns): it runs after
+the corpus, and like a corpus finding only warns when a value differs (an
+error in the test itself still fails the job). The workflow runs
 on pull requests and pushes to master that touch the paths it lists, on
 demand, and weekly (to catch what the path filter misses and drift in the
 unpinned CI environment). On a pull request GitHub tests the PR merged into
@@ -81,7 +86,8 @@ of the normalized scenario as compact JSON with sorted keys) and the anchor
 waiver for those returns. Add expectations only for an independently
 confirmed issue, not just to silence the warning. `baseline_revision` is the
 master commit the file was first recorded against; neither command changes
-it. `--random` inputs get no waivers unless one matches a recorded corpus
+it. A run with `--record` still exits with the verdict it computed before
+recording (usually 3); run again to confirm the waiver applies. `--random` inputs get no waivers unless one matches a recorded corpus
 case exactly, which happens only with `--seed 2025`.
 
 ## Setup
@@ -104,7 +110,7 @@ oracle/.venv/bin/python oracle/run.py
 
 This runs the checked-in 2025 corpus and writes `oracle/out/report.md` and
 `oracle/out/results-2025.json`. Shrinking many returns makes it take longer.
-Any earlier report is deleted at the start. The report is written before
+Any earlier `report.md` is deleted at the start. The report is written before
 shrinking and again after it, so a failure while shrinking doesn't lose the
 main results.
 
@@ -149,7 +155,8 @@ Options:
   unreduced examples per group.
 - `--strict` also fails (exit 4) when something recorded may be fixed (see
   the exit status above).
-- `--update-expectations` prunes `expectations/` after a clean run, and
+- `--update-expectations` prunes `expectations/` after a run with no
+  harness errors, findings or shrink failure, and
   `--record ISSUE ID...` waives confirmed returns (see above).
 - `--random N --seed S` uses N fresh random returns instead of the corpus,
   for exploring beyond the fixed set.
@@ -284,10 +291,10 @@ output would make it less independent:
 
 - **CTC phase-out rounding.** Tax-Calculator reduces the credit by 5% of the
   raw excess income; the form (and UsTaxes and PolicyEngine) rounds the
-  excess up to the next $1,000 first. E.g. HOH at $220,925 AGI: 1,154 vs
-  1,150. This leaves `nonrefundable_ctc_odc` (and often `net_income_tax`)
-  unjudged in the phase-out range, including the `ctc-phase-out` threshold
-  returns. UsTaxes is still a mismatch there if it is outside both values.
+  excess up to the next $1,000 first. E.g. HOH at $220,925 AGI:
+  Tax-Calculator 1,154, PolicyEngine and UsTaxes 1,150. This leaves
+  `nonrefundable_ctc_odc` (and often `net_income_tax`) unjudged in the
+  phase-out range, including the `ctc-phase-out+1` threshold returns. UsTaxes is still a mismatch there if it is outside both values.
 - **Childless MFS EITC.** Tax-Calculator allows the EITC for married filing
   separately with no qualifying child; the law (and the other two) don't.
   This leaves `eitc` and `net_income_tax` unjudged on those returns.

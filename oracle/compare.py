@@ -164,7 +164,8 @@ def compare(
 ) -> ScenarioResult:
     # Who caused a failure decides the exit code, so the checks run in this
     # order: anything the runner or an oracle got wrong is a harness error,
-    # and only then is a UsTaxes error or invalid amount a UsTaxes finding.
+    # and only then is a UsTaxes error a UsTaxes finding. (UsTaxes returning
+    # an invalid line amount arrives as an error: the runner checks each line.)
     def harness(message: str) -> ScenarioResult:
         return ScenarioResult(scenario, message, [], harness=True)
 
@@ -194,10 +195,12 @@ def compare(
     if set(u) != set(FIELDS):
         missing, extra = sorted(set(FIELDS) - set(u)), sorted(set(u) - set(FIELDS))
         return harness(f"runner: output fields missing {missing}, unexpected {extra}")
+    # The runner already rejects UsTaxes' invalid line amounts, so an invalid
+    # value here came from the runner's own arithmetic or mapping.
     try:
         uv = {f: amount("UsTaxes", f, u[f]) for f in FIELDS}
     except ValueError as exc:
-        return ScenarioResult(scenario, str(exc), [])
+        return harness(f"runner: {exc}")
 
     # PolicyEngine sometimes imputes credits outside our scope. A single
     # comparable oracle is not enough to judge the bottom line.

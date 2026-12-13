@@ -10,7 +10,9 @@ from unittest import mock
 
 import known_issues
 import run
-from compare import BASE_TOL, FIELDS, OUTSIDE_BOTH, TABLE_TOL, ScenarioResult, compare, dollars, uses_tax_table
+from compare import (
+    BASE_TOL, FIELDS, OUTSIDE_BOTH, TABLE_TOL, ScenarioResult, compare, dollars, tolerance, uses_tax_table,
+)
 from corpus import check, corpus_path, load
 from engines import REPO_ROOT, _pe_situation, _tc_row
 from known_issues import (
@@ -340,10 +342,10 @@ class OutputValidationTest(CompareCase):
     BAD = (None, float("nan"), float("inf"), "10000", False)
 
     def test_rejects_missing_or_nonfinite_outputs_from_every_engine(self):
-        # A bad UsTaxes amount is a UsTaxes finding; a bad oracle amount is
-        # a harness failure.
+        # Every bad amount here is a harness failure: the runner rejects
+        # UsTaxes' own invalid line amounts before writing its output.
         for engine, label, root in (
-            ("u", "UsTaxes", "ERROR"),
+            ("u", "UsTaxes", "HARNESS"),
             ("pe", "PolicyEngine", "HARNESS"),
             ("tc", "Tax-Calculator", "HARNESS"),
         ):
@@ -367,7 +369,8 @@ class OutputValidationTest(CompareCase):
             "runner harness error": ({"harness_error": "no l27a on F1040"}, pe_ok, self.outputs, "HARNESS"),
             "UsTaxes validation error": ({"error": "validation: bad"}, pe_ok, self.outputs, "ERROR"),
             "UsTaxes exception": ({"error": "exception: boom"}, pe_ok, self.outputs, "ERROR"),
-            "UsTaxes NaN amount": (self.outputs | {"agi": nan}, pe_ok, self.outputs, "ERROR"),
+            # The runner turns UsTaxes' own invalid amounts into an error.
+            "runner writes a NaN amount": (self.outputs | {"agi": nan}, pe_ok, self.outputs, "HARNESS"),
             # A UsTaxes error must not hide an oracle failure on the same return.
             "UsTaxes error, PolicyEngine NaN": ({"error": "exception: boom"}, pe_ok | {"agi": nan}, self.outputs, "HARNESS"),
             "UsTaxes error, Tax-Calculator missing": (
@@ -891,6 +894,11 @@ RUNNER_SCENARIOS = [normalize(s) for s, _ in GOLDEN] + [
 # Invalid on purpose (validate_scenario would reject it): the runner must
 # report a harness error, not a UsTaxes one.
 BAD_AGE = {**normalize(_single("bad-age", 40)), "dependents": [{"age": 3.5, "student": False}]}
+# A key renamed on one side only must not silently drop that income.
+_plain = normalize(_single("x", 40, wagesPrimary=30_000))
+BAD_INCOME_KEY = {**_plain, "id": "bad-income-key", "income": {**_plain["income"], "wagesPrimay": 1}}
+MISSING_INCOME_KEY = {**_plain, "id": "missing-income-key",
+                      "income": {k: v for k, v in _plain["income"].items() if k != "unemployment"}}
 _runner_out = None
 
 
@@ -901,7 +909,7 @@ def runner_outputs():
         from engines import run_ustaxes
 
         with tempfile.TemporaryDirectory() as tmp:
-            _runner_out = run_ustaxes(2025, RUNNER_SCENARIOS + [BAD_AGE], Path(tmp))
+            _runner_out = run_ustaxes(2025, RUNNER_SCENARIOS + [BAD_AGE, BAD_INCOME_KEY, MISSING_INCOME_KEY], Path(tmp))
     return _runner_out
 
 
@@ -914,18 +922,23 @@ class UsTaxesRunnerTest(unittest.TestCase):
     def setUpClass(cls):
         cls.out = runner_outputs()
 
-    def test_valid_input_is_accepted_and_fully_read(self):
+    def test_valid_input_never_gives_a_harness_error(self):
         for s in RUNNER_SCENARIOS:
             with self.subTest(s["id"]):
                 out = self.out[s["id"]]
-                # UsTaxes throwing or returning NaN is a finding for the
-                # corpus to judge. Rejecting these plain returns means the
-                # runner built them wrong.
+                # A UsTaxes error (rejection, exception, invalid amount) is a
+                # finding for the corpus to judge, whatever UsTaxes does; the
+                # runner's own failures are harness_error.
                 if "error" in out:
                     self.assertEqual(list(out), ["error"])
-                    self.assertFalse(out["error"].startswith("validation:"), out["error"])
                 else:
                     self.assertEqual(set(out), set(FIELDS))
+
+    def test_unknown_or_missing_income_keys_are_harness_errors(self):
+        for sid in ("bad-income-key", "missing-income-key"):
+            with self.subTest(sid):
+                self.assertEqual(list(self.out[sid]), ["harness_error"])
+                self.assertIn("income keys", self.out[sid]["harness_error"])
 
     def test_input_mapping_failure_is_a_harness_error(self):
         self.assertEqual(list(self.out["bad-age"]), ["harness_error"])
@@ -942,30 +955,39 @@ class UsTaxesGoldenTest(unittest.TestCase):
     def setUpClass(cls):
         cls.out = runner_outputs()
 
+    def value(self, sid, field):
+        """A UsTaxes amount. A UsTaxes error on the return is an assertion
+        failure (CI warns); a runner harness error stays an error (CI fails)."""
+        out = self.out[sid]
+        if "harness_error" in out:
+            raise RuntimeError(f"{sid}: runner: {out['harness_error']}")
+        if "error" in out:
+            self.fail(f"{sid}: UsTaxes: {out['error']}")
+        return out[field]
+
     def test_hand_computed_returns(self):
         for s, want in GOLDEN:
             if s["id"] in SCHEDULE_C_BUG:
                 continue
             for name, value in want.items():
                 with self.subTest(scenario=s["id"], field=name):
-                    table = ("regular_tax", "eitc", "nonrefundable_ctc_odc", "actc", "net_income_tax")
-                    tol = (2 * TABLE_TOL if name == "net_income_tax" else TABLE_TOL) if name in table else BASE_TOL
-                    self.assertAlmostEqual(self.out[s["id"]][name], value, delta=tol)
+                    # The widest tolerance compare.py could apply (Tax Table in use).
+                    self.assertAlmostEqual(self.value(s["id"], name), value, delta=tolerance(name, True))
 
     def test_age_on_december_31(self):
         # Age 65 adds $2,000 to the standard deduction and earns the senior deduction.
-        self.assertEqual(self.out["age-64"]["standard_deduction"], 15_750)
-        self.assertEqual(self.out["age-64"]["senior_deduction"], 0)
-        self.assertEqual(self.out["age-65"]["standard_deduction"], 17_750)
-        self.assertEqual(self.out["age-65"]["senior_deduction"], 6_000)
+        self.assertEqual(self.value("age-64", "standard_deduction"), 15_750)
+        self.assertEqual(self.value("age-64", "senior_deduction"), 0)
+        self.assertEqual(self.value("age-65", "standard_deduction"), 17_750)
+        self.assertEqual(self.value("age-65", "senior_deduction"), 6_000)
 
     def test_large_loss_keeps_proceeds_valid(self):
         # A $150,000 loss on a $100,000 synthetic basis; deduction capped at $3,000.
-        self.assertEqual(self.out["big-loss"]["agi"], 37_000)
+        self.assertEqual(self.value("big-loss", "agi"), 37_000)
 
     def test_married_filing_separately(self):
-        self.assertEqual(self.out["mfs"]["standard_deduction"], 15_750)
-        self.assertEqual(self.out["mfs"]["senior_deduction"], 0)
+        self.assertEqual(self.value("mfs", "standard_deduction"), 15_750)
+        self.assertEqual(self.value("mfs", "senior_deduction"), 0)
 
 
 class MainTest(CompareCase):
@@ -1049,6 +1071,14 @@ class MainTest(CompareCase):
         self.assertEqual(self.main("--strict"), run.EXIT_MAYBE_FIXED)
         self.assertEqual(self.main("--update-expectations"), run.EXIT_OK)
         self.assertEqual(load_expectations(2025, self.exp_path).returns, {})
+
+    def test_record_refuses_after_a_harness_failure(self):
+        before = self.exp_path.read_text()
+        self.ustaxes = self.outputs | {"qbid": 7}  # a new mismatch: recording would add qbid
+        # The oracles disagree on eitc where that isn't recorded: exit 5.
+        code = self.main("--record", "negative-agi-clamped", "a", pe=self.oracle | {"eitc": 500})
+        self.assertEqual(code, run.EXIT_HARNESS)
+        self.assertEqual(self.exp_path.read_text(), before)
 
     def test_record(self):
         self.ustaxes = self.outputs | {"eitc": 50}

@@ -57,8 +57,10 @@ def write(corpus: dict[str, Any], path: Path) -> None:
 
 def check(data: dict[str, Any], year: int) -> None:
     """Catch a truncated or duplicated corpus before running it. (load() also
-    validates each return; an edited amount is only caught on a waived
-    return, through its input digest.)"""
+    validates each return. An edited random return fails
+    test_random_corpus_is_reproducible, and an edited waived return no
+    longer matches its input digest; an edit to an unwaived threshold return
+    is not caught.)"""
     if data["year"] != year:
         raise ValueError(f"corpus is for {data['year']}, not {year}")
     ids = [s["id"] for s in data["scenarios"]]

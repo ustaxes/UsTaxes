@@ -29,6 +29,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'tsconfig*.json'
+      # The lint step uses the repo's ESLint config.
+      - '.eslintrc*'
+      - '.eslintignore'
       - '.github/workflows/oracle.yml'
   push:
     branches: [master]
@@ -40,8 +43,8 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its older run. Push, weekly and manual runs on
-# master each get their own group, and a run in progress always finishes
+# A new push to a PR cancels its older run. Push, weekly and manual runs get
+# a group per event and branch, and a run in progress always finishes
 # (GitHub may still drop an older one that is only queued).
 concurrency:
   group: oracle-${{ github.event_name }}-${{ github.ref }}
@@ -95,10 +98,27 @@ jobs:
       - name: Check UsTaxes against hand-computed returns
         env:
           ORACLE_REQUIRE_ENGINES: '1'
+        # Only assertion failures (UsTaxes differs from a hand-computed value)
+        # warn. An error, a skip or no tests at all is a harness failure.
         run: |
-          if ! oracle/.venv/bin/python -m unittest discover -s oracle -k UsTaxesGoldenTest; then
-            echo "::warning title=Oracle::UsTaxes differs from a hand-computed return (UsTaxesGoldenTest). See this step's log."
-          fi
+          set +e
+          oracle/.venv/bin/python - <<'PY'
+          import sys, unittest
+          sys.path.insert(0, "oracle")
+          suite = unittest.defaultTestLoader.loadTestsFromName("test_oracle.UsTaxesGoldenTest")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.errors or result.skipped or result.testsRun == 0:
+              sys.exit(2)
+          sys.exit(3 if result.failures else 0)
+          PY
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            3) echo "::warning title=Oracle::UsTaxes differs from a hand-computed return (UsTaxesGoldenTest). See this step's log." ;;
+            *) echo "::error title=Oracle::The hand-computed-return check couldn't run (exit $code); see this step's log."
+               exit "$code" ;;
+          esac
       - name: Summarize report
         if: always()
         run: |

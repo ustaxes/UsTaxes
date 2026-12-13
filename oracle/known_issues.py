@@ -1,8 +1,9 @@
 """Exact, reviewed discrepancies tolerated by the differential test.
 
 A waiver belongs to one normalized input and one observed set of field
-values. Its first (anchor) discrepancy must still reproduce. A new field or
-a changed value on the same return is still a failure.
+values. Its first (anchor) discrepancy must still reproduce, or the oracles
+must now disagree on it while UsTaxes still gives the recorded value. A new
+field or a changed value on the same return is still a failure.
 
 The expectations file also lists exactly which fields of which returns are
 unjudged (the oracles disagree, or only one is comparable). Whether a field
