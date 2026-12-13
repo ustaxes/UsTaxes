@@ -9,6 +9,7 @@ import { Patterns } from 'ustaxes/components/Patterns'
 import {
   LabeledInput,
   LabeledCheckbox,
+  LabeledRadio,
   formatSSID,
   GenericLabeledDropdown
 } from 'ustaxes/components/input'
@@ -61,7 +62,8 @@ interface UserDependentForm extends UserPersonForm {
   isStudent: boolean
   numberOfMonths: string
   diedThisYear: boolean
-  livedWithMoreThanHalfOfLife: boolean
+  // Radio values; '' until the filer picks one.
+  livedWithMoreThanHalfOfLife: '' | 'yes' | 'no'
 }
 
 const blankUserDependentForm: UserDependentForm = {
@@ -70,7 +72,7 @@ const blankUserDependentForm: UserDependentForm = {
   isStudent: false,
   numberOfMonths: '',
   diedThisYear: false,
-  livedWithMoreThanHalfOfLife: false
+  livedWithMoreThanHalfOfLife: ''
 }
 
 // The "more than half the time they were alive" question only applies to a
@@ -80,6 +82,14 @@ const asksTimeAlive = (
   dateOfBirth: Date | undefined,
   diedThisYear: boolean
 ): boolean => diedThisYear || dateOfBirth?.getFullYear() === year
+
+const fromYesNo = (answer: '' | 'yes' | 'no'): boolean | undefined =>
+  answer === '' ? undefined : answer === 'yes'
+
+const toYesNo = (answer: boolean | undefined): '' | 'yes' | 'no' => {
+  if (answer === undefined) return ''
+  return answer ? 'yes' : 'no'
+}
 
 const toDependent =
   (year: number) =>
@@ -107,7 +117,7 @@ const toDependent =
           formData.dateOfBirth,
           diedThisYear
         )
-          ? livedWithMoreThanHalfOfLife
+          ? fromYesNo(livedWithMoreThanHalfOfLife)
           : undefined
       },
       dateOfBirth: formData.dateOfBirth.toISOString()
@@ -122,8 +132,9 @@ const toDependentForm = (dependent: Dependent): UserDependentForm => {
     numberOfMonths: qualifyingInfo?.numberOfMonths.toString() ?? '',
     isStudent: qualifyingInfo?.isStudent ?? false,
     diedThisYear: qualifyingInfo?.diedThisYear ?? false,
-    livedWithMoreThanHalfOfLife:
-      qualifyingInfo?.livedWithMoreThanHalfOfLife ?? false,
+    livedWithMoreThanHalfOfLife: toYesNo(
+      qualifyingInfo?.livedWithMoreThanHalfOfLife
+    ),
     dateOfBirth
   }
 }
@@ -222,9 +233,14 @@ export const AddDependentForm = (): ReactElement => {
           name="diedThisYear"
         />
         {asksTimeAlive(year, dateOfBirth, diedThisYear) && (
-          <LabeledCheckbox
+          <LabeledRadio<UserDependentForm>
             label="Did this person live with you for more than half the time they were alive this year?"
             name="livedWithMoreThanHalfOfLife"
+            required
+            values={[
+              ['Yes', 'yes'],
+              ['No', 'no']
+            ]}
           />
         )}
       </Grid>

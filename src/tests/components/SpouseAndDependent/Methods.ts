@@ -31,6 +31,14 @@ export class DependentMethods extends PersonMethods {
       /live with you for more than half the time they were alive/
     )
 
+  // A radio option ('Yes' or 'No') of the time-alive question.
+  livedWithMoreThanHalfOfLifeOption = (
+    option: 'Yes' | 'No'
+  ): HTMLInputElement | null => {
+    const fieldset = this.livedWithMoreThanHalfOfLife()?.closest('fieldset')
+    return fieldset ? within(fieldset).queryByLabelText(option) : null
+  }
+
   addButton = (): HTMLButtonElement | null =>
     within(this.dom()).queryByRole('button', {
       name: /Add/
