@@ -37,7 +37,15 @@ export type USTStateV0 = {
   }
 }
 
-function migrateDependent(p: DependentV0): Dependent {
+// Only data saved before dates of birth were added needs migrating. A
+// dependent that already has one is current data.
+const hasDateOfBirth = (p: DependentV0 | Dependent): p is Dependent =>
+  'dateOfBirth' in p && p.dateOfBirth !== undefined
+
+function migrateDependent(p: DependentV0 | Dependent): Dependent {
+  if (hasDateOfBirth(p)) {
+    return p
+  }
   const birthYear = p.qualifyingInfo?.birthYear
   const q: Dependent = {
     ...p,
@@ -79,7 +87,7 @@ export const migrateAgeAndBlindness = <S extends USTState>(state: S): S =>
         acc[year].taxPayer.spouse = migratePrimaryOrSpouse(spouse) as Spouse
       }
       acc[year].taxPayer.dependents = acc[year].taxPayer.dependents.map((d) =>
-        migrateDependent(d as DependentV0)
+        migrateDependent(d)
       )
     }
     return {
