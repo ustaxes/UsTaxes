@@ -3,8 +3,11 @@ import type { Asset, Information } from 'ustaxes/core/data'
 import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import { CURRENT_YEAR } from '../data/federal'
 import { validate } from 'ustaxes/forms/F1040Base'
-import { run } from 'ustaxes/core/util'
+import { left, run } from 'ustaxes/core/util'
 import { blankState } from 'ustaxes/redux/reducer'
+import { stateToString, stringToState } from 'ustaxes/redux/fs'
+import yearFormBuilder from 'ustaxes/forms/YearForms'
+import { F1040Error } from 'ustaxes/forms/errors'
 
 const testInfo: Information = {
   ...blankState,
@@ -212,6 +215,65 @@ describe('F8949 (2025)', () => {
       const f1040 = makeF1040([], infoWithBoth)
       expect(f1040.scheduleD.l1ad()).toBe(5000) // 2000 + 3000
       expect(f1040.scheduleD.l8ad()).toBe(10000) // 4000 + 6000
+    })
+  })
+
+  describe('assets acquired on various dates', () => {
+    const variousAsset = (
+      holdingPeriod: Asset<Date>['holdingPeriod']
+    ): Asset<Date> => ({
+      ...makeAsset('Security'),
+      openDate: undefined,
+      holdingPeriod
+    })
+
+    it('blocks export of a restored sale until a holding period is supplied', () => {
+      const { assets } = stringToState(
+        stateToString({
+          assets: [variousAsset(undefined)]
+        })
+      ) as { assets: Asset<Date>[] }
+      const incomplete = yearFormBuilder('Y2025', testInfo, assets)
+      expect(incomplete.f1040()).toEqual(
+        left([F1040Error.assetHoldingPeriodRequired])
+      )
+      expect(incomplete.canCreateFederal()).toBe(false)
+      expect(
+        yearFormBuilder('Y2024', testInfo, assets).canCreateFederal()
+      ).toBe(true)
+
+      const repaired: Asset<Date>[] = assets.map((asset) => ({
+        ...asset,
+        holdingPeriod: 'Long Term'
+      }))
+      expect(
+        yearFormBuilder('Y2025', testInfo, repaired).canCreateFederal()
+      ).toBe(true)
+      expect(makeF1040(repaired).f8949.longTermSales()).toHaveLength(1)
+    })
+
+    it('uses the long-term holding period when there is no open date', () => {
+      const f8949 = makeF1040([variousAsset('Long Term')]).f8949
+      expect(f8949.longTermSales()).toHaveLength(1)
+      expect(f8949.shortTermSales()).toHaveLength(0)
+      expect(f8949.longTermLines()[0][1]).toBe('VARIOUS')
+    })
+
+    it('uses the short-term holding period when there is no open date', () => {
+      const f8949 = makeF1040([variousAsset('Short Term')]).f8949
+      expect(f8949.shortTermSales()).toHaveLength(1)
+      expect(f8949.longTermSales()).toHaveLength(0)
+      expect(f8949.shortTermLines()[0][1]).toBe('VARIOUS')
+    })
+
+    it('ignores the holding period when an open date is present', () => {
+      const asset: Asset<Date> = {
+        ...makeAsset('Security'),
+        holdingPeriod: 'Short Term'
+      }
+      const f8949 = makeF1040([asset]).f8949
+      expect(f8949.longTermSales()).toHaveLength(1)
+      expect(f8949.longTermLines()[0][1]).toBe('1/1/2023')
     })
   })
 })

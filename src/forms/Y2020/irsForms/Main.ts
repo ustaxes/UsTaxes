@@ -10,7 +10,7 @@ export const create1040 = (
   info: Information,
   assets: Asset<Date>[]
 ): Either<F1040Error[], [F1040, Form[]]> =>
-  run(validate(info))
+  run(validate(info, { assets, saleYear: 2020 }))
     .map<[F1040, Form[]]>((info) => {
       const f1040 = new F1040(info, assets)
       return [f1040, f1040.schedules()]
