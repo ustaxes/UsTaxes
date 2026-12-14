@@ -23,6 +23,22 @@ export class DependentMethods extends PersonMethods {
   isStudent = (): HTMLInputElement | null =>
     within(this.dom()).queryByText('Is this person a full-time student?')
 
+  diedThisYear = (): HTMLInputElement | null =>
+    within(this.dom()).queryByText('Did this person die during the year?')
+
+  livedWithMoreThanHalfOfLife = (): HTMLInputElement | null =>
+    within(this.dom()).queryByText(
+      /live with you for more than half the time they were alive/
+    )
+
+  // A radio option ('Yes' or 'No') of the time-alive question.
+  livedWithMoreThanHalfOfLifeOption = (
+    option: 'Yes' | 'No'
+  ): HTMLInputElement | null => {
+    const fieldset = this.livedWithMoreThanHalfOfLife()?.closest('fieldset')
+    return fieldset ? within(fieldset).queryByLabelText(option) : null
+  }
+
   addButton = (): HTMLButtonElement | null =>
     within(this.dom()).queryByRole('button', {
       name: /Add/

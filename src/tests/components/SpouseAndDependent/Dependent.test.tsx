@@ -302,6 +302,233 @@ describe('Dependents', () => {
     spouseAndDependent.cleanup()
   })
 
+  it('asks about time alive only for a person born or who died this year', async () => {
+    const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
+    const dependent = spouseAndDependent.dependent
+
+    await waitFor(() => expect(dependent.addButton()).toBeInTheDocument())
+    userEvent.click(dependent.addButton()!)
+    await waitFor(() => expect(dependent.firstNameField()).toBeInTheDocument())
+
+    userEvent.type(dependent.firstNameField()!, 'Linus')
+    userEvent.type(dependent.lastNameField()!, 'Van Pelt')
+    userEvent.clear(dependent.ssnField()!)
+    userEvent.type(dependent.ssnField()!, '444444444')
+    userEvent.type(dependent.relationField()!, 'Son')
+    userEvent.type(dependent.durationField()!, '3')
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '06/15/2015')
+
+    await waitFor(() => expect(dependent.diedThisYear()).toBeInTheDocument())
+    expect(dependent.livedWithMoreThanHalfOfLife()).not.toBeInTheDocument()
+
+    // Died during the year: the question appears.
+    userEvent.click(dependent.diedThisYear()!)
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    userEvent.click(dependent.diedThisYear()!)
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).not.toBeInTheDocument()
+    )
+
+    // Born during the tax year (2025): the question appears.
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '03/15/2025')
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    userEvent.click(dependent.livedWithMoreThanHalfOfLifeOption('Yes')!)
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Linus Van Pelt')
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo
+    ).toEqual({
+      numberOfMonths: 3,
+      isStudent: false,
+      diedThisYear: false,
+      livedWithMoreThanHalfOfLife: true
+    })
+
+    spouseAndDependent.cleanup()
+  })
+
+  it('does not save a time-alive answer for a person not born or who died this year', async () => {
+    const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
+    const dependent = spouseAndDependent.dependent
+
+    await waitFor(() => expect(dependent.addButton()).toBeInTheDocument())
+    userEvent.click(dependent.addButton()!)
+    await waitFor(() => expect(dependent.firstNameField()).toBeInTheDocument())
+
+    userEvent.type(dependent.firstNameField()!, 'Lucy')
+    userEvent.type(dependent.lastNameField()!, 'Van Pelt')
+    userEvent.clear(dependent.ssnField()!)
+    userEvent.type(dependent.ssnField()!, '555555555')
+    userEvent.type(dependent.relationField()!, 'Daughter')
+    userEvent.type(dependent.durationField()!, '12')
+    // Answer the question for a 2025 birth, then change the date of birth so
+    // the question no longer applies.
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '03/15/2025')
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    userEvent.click(dependent.livedWithMoreThanHalfOfLifeOption('Yes')!)
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '06/15/2015')
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).not.toBeInTheDocument()
+    )
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Lucy Van Pelt')
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo?.livedWithMoreThanHalfOfLife
+    ).toBeUndefined()
+
+    spouseAndDependent.cleanup()
+  })
+
+  it('requires a time-alive answer only while the question is shown', async () => {
+    const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
+    const dependent = spouseAndDependent.dependent
+
+    await waitFor(() => expect(dependent.addButton()).toBeInTheDocument())
+    userEvent.click(dependent.addButton()!)
+    await waitFor(() => expect(dependent.firstNameField()).toBeInTheDocument())
+
+    userEvent.type(dependent.firstNameField()!, 'Sally')
+    userEvent.type(dependent.lastNameField()!, 'Brown')
+    userEvent.clear(dependent.ssnField()!)
+    userEvent.type(dependent.ssnField()!, '666666666')
+    userEvent.type(dependent.relationField()!, 'Daughter')
+    userEvent.type(dependent.durationField()!, '3')
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '10/15/2025')
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+
+    // Unanswered: saving is blocked.
+    userEvent.click(dependent.saveButton()!)
+    await spouseAndDependent.rendered().findByText('Make a selection')
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents
+    ).toHaveLength(0)
+
+    // Answering "No" saves false, not undefined.
+    userEvent.click(dependent.livedWithMoreThanHalfOfLifeOption('No')!)
+    userEvent.click(dependent.saveButton()!)
+    await spouseAndDependent.rendered().findByText('Sally Brown')
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo?.livedWithMoreThanHalfOfLife
+    ).toBe(false)
+
+    spouseAndDependent.cleanup()
+  })
+
+  it('keeps the died and time-alive answers when a dependent is edited', async () => {
+    const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
+    const dependent = spouseAndDependent.dependent
+
+    await waitFor(() => expect(dependent.addButton()).toBeInTheDocument())
+    userEvent.click(dependent.addButton()!)
+    await waitFor(() => expect(dependent.firstNameField()).toBeInTheDocument())
+
+    userEvent.type(dependent.firstNameField()!, 'Peppermint')
+    userEvent.type(dependent.lastNameField()!, 'Patty')
+    userEvent.clear(dependent.ssnField()!)
+    userEvent.type(dependent.ssnField()!, '888888888')
+    userEvent.type(dependent.relationField()!, 'Daughter')
+    userEvent.type(dependent.durationField()!, '4')
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '06/15/2015')
+    userEvent.click(dependent.diedThisYear()!)
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    userEvent.click(dependent.livedWithMoreThanHalfOfLifeOption('No')!)
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Peppermint Patty')
+    const saved = {
+      numberOfMonths: 4,
+      isStudent: false,
+      diedThisYear: true,
+      livedWithMoreThanHalfOfLife: false
+    }
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo
+    ).toEqual(saved)
+
+    // The edit form shows both saved answers.
+    await waitFor(() => expect(dependent.editButtons()).toHaveLength(1))
+    userEvent.click(dependent.editButtons()[0])
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    expect(
+      spouseAndDependent
+        .rendered()
+        .getByRole('checkbox', { name: 'Did this person die during the year?' })
+    ).toBeChecked()
+    expect(dependent.livedWithMoreThanHalfOfLifeOption('No')).toBeChecked()
+
+    // Changing only the name keeps them.
+    userEvent.type(dependent.firstNameField()!, '{selectall}{del}Patricia')
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Patricia Patty')
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo
+    ).toEqual(saved)
+
+    spouseAndDependent.cleanup()
+  })
+
+  it('does not require a time-alive answer once the question is hidden', async () => {
+    const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
+    const dependent = spouseAndDependent.dependent
+
+    await waitFor(() => expect(dependent.addButton()).toBeInTheDocument())
+    userEvent.click(dependent.addButton()!)
+    await waitFor(() => expect(dependent.firstNameField()).toBeInTheDocument())
+
+    userEvent.type(dependent.firstNameField()!, 'Charlie')
+    userEvent.type(dependent.lastNameField()!, 'Brown')
+    userEvent.clear(dependent.ssnField()!)
+    userEvent.type(dependent.ssnField()!, '777777777')
+    userEvent.type(dependent.relationField()!, 'Son')
+    userEvent.type(dependent.durationField()!, '12')
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '06/15/2015')
+    // Show the question, leave it unanswered, then hide it again.
+    userEvent.click(dependent.diedThisYear()!)
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    userEvent.click(dependent.diedThisYear()!)
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).not.toBeInTheDocument()
+    )
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Charlie Brown')
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo?.livedWithMoreThanHalfOfLife
+    ).toBeUndefined()
+
+    spouseAndDependent.cleanup()
+  })
+
   it('renders appropriate input errors', async () => {
     const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
     const dependent = spouseAndDependent.dependent

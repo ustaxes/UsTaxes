@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import {
   FormControl,
   FormControlLabel,
+  FormHelperText,
   FormLabel,
   Grid,
   Radio,
@@ -16,7 +17,14 @@ import ConditionallyWrap from 'ustaxes/components/ConditionallyWrap'
 export function LabeledRadio<A extends FieldValues>(
   props: LabeledRadioProps<A>
 ): ReactElement {
-  const { label, name, values, useGrid = true, sizes = { xs: 12 } } = props
+  const {
+    label,
+    name,
+    values,
+    required = false,
+    useGrid = true,
+    sizes = { xs: 12 }
+  } = props
 
   const classes = useStyles()
   const { control } = useFormContext<A>()
@@ -32,9 +40,10 @@ export function LabeledRadio<A extends FieldValues>(
     >
       <Controller
         name={name}
-        render={({ field: { value, onChange } }) => (
+        rules={{ required }}
+        render={({ field: { value, onChange }, fieldState: { error } }) => (
           <div className={classes.root}>
-            <FormControl component="fieldset">
+            <FormControl component="fieldset" error={error !== undefined}>
               <FormLabel>{label}</FormLabel>
               <RadioGroup name={name} value={value} onChange={onChange}>
                 {values.map(([rowLabel, rowValue], i) => (
@@ -46,6 +55,9 @@ export function LabeledRadio<A extends FieldValues>(
                   />
                 ))}
               </RadioGroup>
+              {error !== undefined && (
+                <FormHelperText>Make a selection</FormHelperText>
+              )}
             </FormControl>
           </div>
         )}

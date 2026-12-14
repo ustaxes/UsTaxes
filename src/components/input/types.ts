@@ -63,6 +63,7 @@ export interface LabeledRadioProps<
   TFormValues
 > extends LabeledFormProps<TFormValues> {
   values: Array<[string, string]>
+  required?: boolean
 }
 
 export interface DatePickerProps<

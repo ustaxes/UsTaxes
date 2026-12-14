@@ -753,6 +753,8 @@ export default class F1040 extends F1040Base {
   // Generated from Y2025 PDF schema (schemas/Y2025/f1040.json) — 199 fields total
   fillInstructions = (): FillInstructions => {
     const deps: Dependent<Date>[] = this.info.taxPayer.dependents
+    const livedWithMoreThanHalf = (d: Dependent | undefined): boolean =>
+      d !== undefined && this.qualifyingDependents.meetsResidencyTest(d)
 
     return [
       // Page 1 — header placeholders (0-2)
@@ -974,11 +976,12 @@ export default class F1040 extends F1040Base {
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row4[0].f1_46[0]',
         deps[3]?.relationship
       ),
-      // Row 5: (a) lived with more than half of year, and (b) in the U.S. (62-69)
-      // TODO: capture Place lived together?
+      // Row 5: (a) lived with you more than half of year, including the
+      // born/died exception, and (b) in the U.S. (62-69)
+      // TODO: ask whether the dependent lived in the U.S.; (b) is always checked.
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent1[0].c1_12[0]',
-        (deps[0]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
+        livedWithMoreThanHalf(deps[0])
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent1[0].c1_13[0]',
@@ -986,7 +989,7 @@ export default class F1040 extends F1040Base {
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent2[0].c1_14[0]',
-        (deps[0]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
+        livedWithMoreThanHalf(deps[1])
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent2[0].c1_15[0]',
@@ -994,7 +997,7 @@ export default class F1040 extends F1040Base {
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent3[0].c1_16[0]',
-        (deps[0]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
+        livedWithMoreThanHalf(deps[2])
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent3[0].c1_17[0]',
@@ -1002,7 +1005,7 @@ export default class F1040 extends F1040Base {
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent4[0].c1_18[0]',
-        (deps[0]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
+        livedWithMoreThanHalf(deps[3])
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent4[0].c1_19[0]',

@@ -1,13 +1,15 @@
 import type { ReactElement } from 'react'
 import { useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet'
-import { useForm, FormProvider } from 'react-hook-form'
-import type { TaxesState } from 'ustaxes/redux'
+import { useForm, useWatch, FormProvider } from 'react-hook-form'
+import { useSelector as useRootSelector } from 'react-redux'
+import type { TaxesState, YearsTaxesState } from 'ustaxes/redux'
 import { useDispatch, useSelector } from 'ustaxes/redux'
 import { Patterns } from 'ustaxes/components/Patterns'
 import {
   LabeledInput,
   LabeledCheckbox,
+  LabeledRadio,
   formatSSID,
   GenericLabeledDropdown
 } from 'ustaxes/components/input'
@@ -20,7 +22,8 @@ import type {
 import {
   PersonRole,
   FilingStatusTexts,
-  filingStatuses
+  filingStatuses,
+  TaxYears
 } from 'ustaxes/core/data'
 import {
   addDependent,
@@ -58,31 +61,68 @@ interface UserDependentForm extends UserPersonForm {
   relationship: string
   isStudent: boolean
   numberOfMonths: string
+  diedThisYear: boolean
+  // Radio values; '' until the filer picks one.
+  livedWithMoreThanHalfOfLife: '' | 'yes' | 'no'
 }
 
 const blankUserDependentForm: UserDependentForm = {
   ...blankUserPersonForm,
   relationship: '',
   isStudent: false,
-  numberOfMonths: ''
+  numberOfMonths: '',
+  diedThisYear: false,
+  livedWithMoreThanHalfOfLife: ''
 }
 
-const toDependent = (formData: UserDependentForm): Dependent<string> => {
-  const { isStudent, numberOfMonths, ...rest } = formData
-  if (formData.dateOfBirth === undefined) {
-    throw new Error('Called with undefined date of birth')
-  }
+// The "more than half the time they were alive" question only applies to a
+// person born or who died during the tax year.
+const asksTimeAlive = (
+  year: number,
+  dateOfBirth: Date | undefined,
+  diedThisYear: boolean
+): boolean => diedThisYear || dateOfBirth?.getFullYear() === year
 
-  return {
-    ...rest,
-    role: PersonRole.DEPENDENT,
-    qualifyingInfo: {
-      numberOfMonths: parseInt(numberOfMonths),
-      isStudent
-    },
-    dateOfBirth: formData.dateOfBirth.toISOString()
-  }
+const fromYesNo = (answer: '' | 'yes' | 'no'): boolean | undefined =>
+  answer === '' ? undefined : answer === 'yes'
+
+const toYesNo = (answer: boolean | undefined): '' | 'yes' | 'no' => {
+  if (answer === undefined) return ''
+  return answer ? 'yes' : 'no'
 }
+
+const toDependent =
+  (year: number) =>
+  (formData: UserDependentForm): Dependent<string> => {
+    const {
+      isStudent,
+      numberOfMonths,
+      diedThisYear,
+      livedWithMoreThanHalfOfLife,
+      ...rest
+    } = formData
+    if (formData.dateOfBirth === undefined) {
+      throw new Error('Called with undefined date of birth')
+    }
+
+    return {
+      ...rest,
+      role: PersonRole.DEPENDENT,
+      qualifyingInfo: {
+        numberOfMonths: parseInt(numberOfMonths),
+        isStudent,
+        diedThisYear,
+        livedWithMoreThanHalfOfLife: asksTimeAlive(
+          year,
+          formData.dateOfBirth,
+          diedThisYear
+        )
+          ? fromYesNo(livedWithMoreThanHalfOfLife)
+          : undefined
+      },
+      dateOfBirth: formData.dateOfBirth.toISOString()
+    }
+  }
 
 const toDependentForm = (dependent: Dependent): UserDependentForm => {
   const { qualifyingInfo, dateOfBirth, ...rest } = dependent
@@ -91,6 +131,10 @@ const toDependentForm = (dependent: Dependent): UserDependentForm => {
     ...rest,
     numberOfMonths: qualifyingInfo?.numberOfMonths.toString() ?? '',
     isStudent: qualifyingInfo?.isStudent ?? false,
+    diedThisYear: qualifyingInfo?.diedThisYear ?? false,
+    livedWithMoreThanHalfOfLife: toYesNo(
+      qualifyingInfo?.livedWithMoreThanHalfOfLife
+    ),
     dateOfBirth
   }
 }
@@ -130,12 +174,20 @@ export const AddDependentForm = (): ReactElement => {
 
   const dispatch = useDispatch()
 
+  const year: number =
+    TaxYears[useRootSelector((state: YearsTaxesState) => state.activeYear)]
+
   const methods = useForm<UserDependentForm>({
     defaultValues
   })
 
+  const [dateOfBirth, diedThisYear] = useWatch({
+    control: methods.control,
+    name: ['dateOfBirth', 'diedThisYear']
+  })
+
   const onSubmitAdd = (formData: UserDependentForm): void => {
-    dispatch(addDependent(toDependent(formData)))
+    dispatch(addDependent(toDependent(year)(formData)))
   }
 
   const onSubmitEdit =
@@ -144,7 +196,7 @@ export const AddDependentForm = (): ReactElement => {
       dispatch(
         editDependent({
           index,
-          value: toDependent(formData)
+          value: toDependent(year)(formData)
         })
       )
     }
@@ -176,6 +228,21 @@ export const AddDependentForm = (): ReactElement => {
           label="Is this person a full-time student?"
           name="isStudent"
         />
+        <LabeledCheckbox
+          label="Did this person die during the year?"
+          name="diedThisYear"
+        />
+        {asksTimeAlive(year, dateOfBirth, diedThisYear) && (
+          <LabeledRadio<UserDependentForm>
+            label="Did this person live with you for more than half the time they were alive this year?"
+            name="livedWithMoreThanHalfOfLife"
+            required
+            values={[
+              ['Yes', 'yes'],
+              ['No', 'no']
+            ]}
+          />
+        )}
       </Grid>
     </FormListContainer>
   )
