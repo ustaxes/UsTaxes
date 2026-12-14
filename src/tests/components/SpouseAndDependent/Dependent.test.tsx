@@ -432,6 +432,67 @@ describe('Dependents', () => {
     spouseAndDependent.cleanup()
   })
 
+  it('keeps the died and time-alive answers when a dependent is edited', async () => {
+    const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
+    const dependent = spouseAndDependent.dependent
+
+    await waitFor(() => expect(dependent.addButton()).toBeInTheDocument())
+    userEvent.click(dependent.addButton()!)
+    await waitFor(() => expect(dependent.firstNameField()).toBeInTheDocument())
+
+    userEvent.type(dependent.firstNameField()!, 'Peppermint')
+    userEvent.type(dependent.lastNameField()!, 'Patty')
+    userEvent.clear(dependent.ssnField()!)
+    userEvent.type(dependent.ssnField()!, '888888888')
+    userEvent.type(dependent.relationField()!, 'Daughter')
+    userEvent.type(dependent.durationField()!, '4')
+    userEvent.clear(dependent.dateOfBirthField()!)
+    userEvent.type(dependent.dateOfBirthField()!, '06/15/2015')
+    userEvent.click(dependent.diedThisYear()!)
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    userEvent.click(dependent.livedWithMoreThanHalfOfLifeOption('No')!)
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Peppermint Patty')
+    const saved = {
+      numberOfMonths: 4,
+      isStudent: false,
+      diedThisYear: true,
+      livedWithMoreThanHalfOfLife: false
+    }
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo
+    ).toEqual(saved)
+
+    // The edit form shows both saved answers.
+    await waitFor(() => expect(dependent.editButtons()).toHaveLength(1))
+    userEvent.click(dependent.editButtons()[0])
+    await waitFor(() =>
+      expect(dependent.livedWithMoreThanHalfOfLife()).toBeInTheDocument()
+    )
+    expect(
+      spouseAndDependent
+        .rendered()
+        .getByRole('checkbox', { name: 'Did this person die during the year?' })
+    ).toBeChecked()
+    expect(dependent.livedWithMoreThanHalfOfLifeOption('No')).toBeChecked()
+
+    // Changing only the name keeps them.
+    userEvent.type(dependent.firstNameField()!, '{selectall}{del}Patricia')
+    userEvent.click(dependent.saveButton()!)
+
+    await spouseAndDependent.rendered().findByText('Patricia Patty')
+    expect(
+      spouseAndDependent.store.getState().Y2025.taxPayer.dependents[0]
+        .qualifyingInfo
+    ).toEqual(saved)
+
+    spouseAndDependent.cleanup()
+  })
+
   it('does not require a time-alive answer once the question is hidden', async () => {
     const spouseAndDependent = new SpouseAndDependentTestPage(store.getState())
     const dependent = spouseAndDependent.dependent

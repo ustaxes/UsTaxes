@@ -26,9 +26,13 @@ export default class QualifyingDependents {
     this.bornThisYear(d) || (d.qualifyingInfo?.diedThisYear ?? false)
 
   // Qualifying child residency test (2025 Instructions for Form 1040, line
-  // 27, Rule 8; Pub. 596): the child lived with you for more than half of
+  // 27; Pub. 596, Rule 8): the child lived with you for more than half of
   // the year. A child born or who died during the year passes if your home
   // was the child's home for more than half the time they were alive.
+  // Form 1040 also uses this for the dependents "lived with you more than
+  // half of 2025" box (Instructions for Form 1040, Exception to time lived
+  // with you). There it is applied to every dependent, although the
+  // instructions give the born/died exception only for a qualifying child.
   meetsResidencyTest = (d: Dependent): boolean => {
     const months = d.qualifyingInfo?.numberOfMonths ?? 0
     if (this.bornOrDiedThisYear(d)) {
@@ -36,8 +40,9 @@ export default class QualifyingDependents {
       if (answer !== undefined) {
         return answer
       }
-      // Not answered (e.g. data saved before the question existed): for a
-      // newborn, estimate the time alive from the birth month.
+      // Not answered (data saved before the question existed, or imported):
+      // for a newborn, estimate the time alive from the birth month. A child
+      // who died falls through to the plain "more than 6 months" test.
       if (this.bornThisYear(d)) {
         const monthsAlive = 12 - d.dateOfBirth.getMonth()
         return months * 2 > monthsAlive

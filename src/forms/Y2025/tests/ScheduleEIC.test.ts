@@ -277,10 +277,13 @@ describe('ScheduleEIC 2025 computation', () => {
   })
 
   describe('child born or who died during the year', () => {
-    // Born in March: alive about 9.5 months, 3 of them in the filer's home.
-    // Without an answer this fails the birth-month estimate (see above).
+    // Born in March: 3 months in the filer's home, out of an estimated 10
+    // months alive (counting the birth month). Without an answer this fails
+    // the birth-month estimate (see above).
     const marchNewborn = child('2025-03-15', false, 3)
     const fourMonthsThenDied = child('2015-06-15', false, 4)
+    // 7 months passes the plain "more than 6 months" test on its own.
+    const sevenMonthsThenDied = child('2015-06-15', false, 7)
 
     it('uses the answer for a newborn instead of the months estimate', () => {
       const yes = eicReturn(15000, [
@@ -313,8 +316,9 @@ describe('ScheduleEIC 2025 computation', () => {
     })
 
     it('does not count a child who died if the filer answered no', () => {
+      // 7 months would pass without an answer, so this shows "no" decides.
       const f1040 = eicReturn(15000, [
-        withInfo(fourMonthsThenDied, {
+        withInfo(sevenMonthsThenDied, {
           diedThisYear: true,
           livedWithMoreThanHalfOfLife: false
         })
@@ -329,10 +333,20 @@ describe('ScheduleEIC 2025 computation', () => {
       expect(four.scheduleEIC.qualifyingDependents()).toHaveLength(0)
 
       const seven = eicReturn(15000, [
-        withInfo(child('2015-06-15', false, 7), { diedThisYear: true })
+        withInfo(sevenMonthsThenDied, { diedThisYear: true })
       ])
       expect(seven.scheduleEIC.credit()).toBe(4328)
       expect(seven.scheduleEIC.numberMonths()).toEqual([12])
+    })
+
+    it('uses the birth-month estimate for a child born and who died without an answer', () => {
+      // Born in October: 3 months passes the estimate (more than half of an
+      // estimated 3 months alive), though it fails "more than 6 months".
+      const f1040 = eicReturn(15000, [
+        withInfo(child('2025-10-15', false, 3), { diedThisYear: true })
+      ])
+      expect(f1040.scheduleEIC.credit()).toBe(4328)
+      expect(f1040.scheduleEIC.numberMonths()).toEqual([12])
     })
 
     it('ignores the answer for a child neither born nor who died this year', () => {
@@ -355,11 +369,14 @@ describe('ScheduleEIC 2025 computation', () => {
       })
 
     it('checks each dependent separately', () => {
+      // Alternating results, so each row must read its own dependent.
       const f1040 = eicReturn(15000, [
-        child('2015-06-15', false, 12),
-        child('2016-06-15', false, 3)
+        child('2015-06-15', false, 3),
+        child('2016-06-15', false, 12),
+        child('2017-06-15', false, 3),
+        child('2018-06-15', false, 12)
       ])
-      expect(livedWithBoxes(f1040)).toEqual([true, false, false, false])
+      expect(livedWithBoxes(f1040)).toEqual([false, true, false, true])
     })
 
     it('applies the born or died exception', () => {

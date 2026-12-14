@@ -47,9 +47,10 @@ export interface QualifyingInformation {
   // Set when the person died during the tax year. We don't collect a date of
   // death, only whether it happened this year.
   diedThisYear?: boolean
-  // Only asked for a person born or who died during the tax year: whether
-  // the taxpayer's home was their home for more than half the time they were
-  // alive that year. Undefined if not asked or not answered.
+  // Whether the taxpayer's home was the person's home for more than half the
+  // time they were alive during the tax year. Only meaningful for a person
+  // born or who died that year, and ignored otherwise. Undefined if not
+  // answered.
   livedWithMoreThanHalfOfLife?: boolean
 }
 

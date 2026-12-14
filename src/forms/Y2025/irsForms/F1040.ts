@@ -976,8 +976,9 @@ export default class F1040 extends F1040Base {
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row4[0].f1_46[0]',
         deps[3]?.relationship
       ),
-      // Row 5: (a) lived with more than half of year, and (b) in the U.S. (62-69)
-      // TODO: capture Place lived together?
+      // Row 5: (a) lived with you more than half of year, including the
+      // born/died exception, and (b) in the U.S. (62-69)
+      // TODO: ask whether the dependent lived in the U.S.; (b) is always checked.
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent1[0].c1_12[0]',
         livedWithMoreThanHalf(deps[0])
