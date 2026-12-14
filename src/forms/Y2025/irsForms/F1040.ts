@@ -295,6 +295,7 @@ export default class F1040 extends F1040Base {
       this.f8949Digital,
       this.f8959,
       this.f8960,
+      this.f8962,
       this.f8995,
       this.schedule1,
       this.schedule1A,

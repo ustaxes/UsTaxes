@@ -1066,6 +1066,31 @@ export interface Form1095A {
    * Array of 12 values. Enter 0 for months with no advance credit paid.
    */
   monthlyAdvancePtc: number[]
+  /**
+   * State of the Marketplace that issued this Form 1095-A. When policies
+   * from the same state report the coverage family's SLCSP premium, Form
+   * 8962 column (b) uses it once; amounts from different states are added.
+   * Leave blank if every Form 1095-A is from the same state.
+   */
+  state?: State
+}
+
+/**
+ * Household-level answers for Form 8962 (Premium Tax Credit) that are not
+ * on Form 1095-A.
+ */
+export interface PremiumTaxCreditInfo {
+  /**
+   * Form 8962 line 2b: combined modified AGI of dependents who are required
+   * to file a return because their income meets the filing threshold
+   * (Worksheet 1-2 in the Form 8962 instructions).
+   */
+  dependentsModifiedAgi?: number
+  /**
+   * Form 8962 line A: married filing separately and qualifies for the
+   * exception for victims of domestic abuse or spousal abandonment.
+   */
+  mfsDomesticAbuseOrAbandonment?: boolean
 }
 
 /**
@@ -1141,6 +1166,8 @@ export interface Information<D = Date> {
    * Obtain from your marketplace or HealthCare.gov.
    */
   marketplace1095As?: Form1095A[]
+  /** Other Form 8962 inputs that do not come from Form 1095-A. */
+  premiumTaxCredit?: PremiumTaxCreditInfo
   /**
    * Capital loss carryover from prior tax year (Schedule D).
    * Enter as a positive number; it will be applied as a reduction to gains.
@@ -1229,3 +1256,4 @@ export type EditF3921Action = ArrayItemEditAction<F3921>
 export type EditScheduleK1Form1065Action =
   ArrayItemEditAction<ScheduleK1Form1065>
 export type EditCreditAction = ArrayItemEditAction<Credit>
+export type EditForm1095AAction = ArrayItemEditAction<Form1095A>

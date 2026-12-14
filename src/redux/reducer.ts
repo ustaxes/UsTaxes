@@ -415,6 +415,37 @@ const formReducer = (
         credits: newCredits
       }
     }
+    case ActionName.ADD_1095A: {
+      return {
+        ...newState,
+        marketplace1095As: [
+          ...(newState.marketplace1095As ?? []),
+          action.formData
+        ]
+      }
+    }
+    case ActionName.EDIT_1095A: {
+      const new1095As = [...(newState.marketplace1095As ?? [])]
+      new1095As.splice(action.formData.index, 1, action.formData.value)
+      return {
+        ...newState,
+        marketplace1095As: new1095As
+      }
+    }
+    case ActionName.REMOVE_1095A: {
+      const new1095As = [...(newState.marketplace1095As ?? [])]
+      new1095As.splice(action.formData, 1)
+      return {
+        ...newState,
+        marketplace1095As: new1095As
+      }
+    }
+    case ActionName.SET_PREMIUM_TAX_CREDIT_INFO: {
+      return {
+        ...newState,
+        premiumTaxCredit: action.formData
+      }
+    }
 
     default: {
       return newState
