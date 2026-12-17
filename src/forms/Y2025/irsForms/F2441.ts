@@ -95,13 +95,23 @@ export default class F2441 extends F1040Attachment {
   }
 
   /**
-   * Part III line 25: excluded benefits — the smaller of line 20 (benefits,
-   * qualified expenses (line 16) and earned income) or line 21 ($5,000, or
-   * $2,500 MFS). Line 24 (deductible benefits from a sole proprietorship or
-   * partnership) isn't supported, so line 25 is the whole exclusion.
+   * Part III line 15: benefits received (line 12) less amounts forfeited or
+   * carried forward to 2026 (line 14). W-2 box 10 includes forfeited amounts
+   * and there's no input for line 14, so benefits above the qualified
+   * expenses (line 16) are treated as forfeited. The grace-period carryover
+   * (line 13) isn't supported.
    *
    * If no care expenses were entered, the expense limit can't be applied and
-   * is skipped.
+   * all benefits are used.
+   */
+  private l15 = (): number =>
+    Math.min(this.employerBenefits(), this.dce?.totalExpenses ?? Infinity)
+
+  /**
+   * Part III line 25: excluded benefits — the smaller of line 20 (lines 15
+   * and 16 and earned income) or line 21 ($5,000, or $2,500 MFS). Line 24
+   * (deductible benefits from a sole proprietorship or partnership) isn't
+   * supported, so line 25 is the whole exclusion.
    */
   excludedBenefits = (): number => {
     const fs = this.f1040.info.taxPayer.filingStatus
@@ -109,22 +119,16 @@ export default class F2441 extends F1040Attachment {
       fs === FilingStatus.MFS
         ? EMPLOYER_BENEFIT_EXCLUSION / 2
         : EMPLOYER_BENEFIT_EXCLUSION
-    const l20 = Math.min(
-      this.employerBenefits(),
-      this.dce?.totalExpenses ?? Infinity,
-      this.earnedIncomeLimit()
-    )
+    const l20 = Math.min(this.l15(), this.earnedIncomeLimit())
     return Math.max(0, Math.min(l20, l21))
   }
 
   /**
    * Line 26: taxable employer-provided dependent care benefits
-   * (line 23 − line 25). Flows to F1040 line 1e.
+   * (line 23 − line 25, where line 23 is line 15). Flows to F1040 line 1e.
    */
   taxableBenefits = (): number | undefined => {
-    const benefits = this.employerBenefits()
-    if (benefits <= 0) return undefined
-    const taxable = Math.max(0, benefits - this.excludedBenefits())
+    const taxable = Math.max(0, this.l15() - this.excludedBenefits())
     return taxable > 0 ? taxable : undefined
   }
 
