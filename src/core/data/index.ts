@@ -822,13 +822,13 @@ export interface OtherIncome {
   /** Cancellation of debt income (Schedule 1 line 8c). */
   cancellationOfDebt?: number
   /**
-   * Prizes and awards (Schedule 1 line 8d or 8e, per IRS 2025 Schedule 1).
+   * Prizes and awards (Schedule 1 line 8i, per IRS 2025 Schedule 1).
    * Enter taxable prizes, awards, and taxable scholarships and fellowship grants
    * not reported on W-2 or other information returns.
    */
   prizesAndAwards?: number
   /**
-   * Wages received while incarcerated (Schedule 1 line 8h).
+   * Wages received while incarcerated (Schedule 1 line 8u).
    * Include wages, salaries, and other compensation received for services
    * performed while a prisoner in a penal institution.
    */
@@ -836,7 +836,7 @@ export interface OtherIncome {
   /** Alaska Permanent Fund dividends (Schedule 1 line 8g). */
   alaskaPermanentFund?: number
   /**
-   * Jury duty pay (Schedule 1 line 8q or similar).
+   * Jury duty pay (Schedule 1 line 8h).
    * If you turned over jury duty pay to your employer because you continued
    * to receive your regular salary while serving, you can deduct it as an
    * adjustment (line 24a). Enter the gross pay here and the deduction on
@@ -939,7 +939,7 @@ export interface OtherIncome {
   earlyWithdrawalPenalty?: number
 
   /**
-   * Deductible traditional IRA contributions (Schedule 1 line 19a).
+   * Deductible traditional IRA contributions (Schedule 1 line 20).
    * Enter the deductible portion after applying phase-out rules based on
    * MAGI and whether covered by a workplace retirement plan.
    * Roth IRA contributions are never deductible; omit them here.
@@ -1146,9 +1146,9 @@ export interface Information<D = Date> {
    * Enter as a positive number; it will be applied as a reduction to gains.
    */
   priorYearCapitalLossCarryover?: {
-    /** Prior-year short-term capital loss carryover (Schedule D line 4). */
+    /** Prior-year short-term capital loss carryover (Schedule D line 6). */
     shortTerm?: number
-    /** Prior-year long-term capital loss carryover (Schedule D line 11). */
+    /** Prior-year long-term capital loss carryover (Schedule D line 14). */
     longTerm?: number
   }
 }

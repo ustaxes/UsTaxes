@@ -109,8 +109,6 @@ export default class Schedule8812 extends F1040Attachment {
     const wsl1 = this.f1040.l18()
     const s3 = this.f1040.schedule3
     // Line 2: Schedule 3 lines 1, 2, 3, 4, 5b, 6d, 6f, 6l and 6m.
-    // Schedule R (elderly or disabled credit, line 6d on the form) is
-    // currently carried on l6b in this codebase, so add it explicitly.
     const wsl2 = sumFields([
       s3.l1(),
       s3.l2(),
@@ -120,8 +118,7 @@ export default class Schedule8812 extends F1040Attachment {
       s3.l6d(),
       s3.l6f(),
       s3.l6l(),
-      s3.l6m(),
-      this.f1040.scheduleR?.l22()
+      s3.l6m()
     ])
     const wsl3 = wsl1 - wsl2
     const wsl4 = this.creditLimitWorksheetB() ?? 0
