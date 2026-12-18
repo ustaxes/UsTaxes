@@ -42,12 +42,12 @@ KNOWN_ISSUES = (
         "Schedule C is not instantiated (F1040.scheduleC is never assigned): its profit is left out "
         "of AGI and earned income, so SE tax, AGI and everything computed from them (QBI deduction, "
         "taxable Social Security, senior deduction, CTC, EITC, ACTC, Additional Medicare, NIIT) are wrong.",
-        "untracked",
+        "https://github.com/ustaxes/UsTaxes/issues/2713",
     ),
     KnownIssue(
         "eitc-childless-age-test",
         "Childless filers get the EITC when neither spouse is 25–64 (the age test is a TODO in Y2025 ScheduleEIC).",
-        "untracked",
+        "https://github.com/ustaxes/UsTaxes/issues/2737",
     ),
 )
 
