@@ -42,8 +42,6 @@ export default class ScheduleEIC extends F1040Attachment {
   tag: FormTag = 'f1040sei'
   sequenceIndex = 43
   pub596Worksheet1: Pub596Worksheet1
-  qualifyingStudentCutoffYear = 1999
-  qualifyingCutoffYear = 2004
   investmentIncomeLimit = 3650
 
   constructor(f1040: F1040) {
@@ -311,15 +309,23 @@ export default class ScheduleEIC extends F1040Attachment {
     )
   }
 
+  // EIC qualifying child age test: under age 19 at the end of the year, or
+  // under age 24 and a student.
+  meetsAgeTest = (d: Dependent): boolean => {
+    const age = this.f1040.qualifyingDependents.ageAtYearEnd(
+      d.dateOfBirth.getFullYear()
+    )
+    return (
+      age < federal.QualifyingDependents.qualifyingDependentMaxAge ||
+      ((d.qualifyingInfo?.isStudent ?? false) &&
+        age < federal.QualifyingDependents.qualifyingStudentMaxAge)
+    )
+  }
+
+  // Schedule EIC lists at most 3 children, in the order they were entered.
   qualifyingDependents = (): Dependent[] =>
     this.f1040.info.taxPayer.dependents
-      .filter(
-        (d) =>
-          d.dateOfBirth.getFullYear() >= this.qualifyingCutoffYear ||
-          ((d.qualifyingInfo?.isStudent ?? false) &&
-            d.dateOfBirth.getFullYear() >= this.qualifyingStudentCutoffYear)
-      )
-      .sort((d) => d.dateOfBirth.getFullYear())
+      .filter((d) => this.meetsAgeTest(d))
       .slice(0, 3)
 
   qualifyingDependentsFilled = (): Array<Dependent | undefined> => {
@@ -349,20 +355,36 @@ export default class ScheduleEIC extends F1040Attachment {
       return [undefined, undefined, undefined, undefined]
     })
 
-  // EIC line 4a: Not handling case of child older than taxpayer
+  // EIC line 4a: "Was the child under age 24 at the end of 2024, a student,
+  // and younger than you?" Line 3 says to skip lines 4a and 4b for a child
+  // born after 2005 (under 19), so those are left blank.
+  // TODO: "younger than you (or your spouse, if filing jointly)" is assumed
+  // on both lines 3 and 4a.
   ageFields = (): Array<boolean | undefined> =>
-    this.years().flatMap((year) => {
-      if (year !== undefined) {
-        const qualifies = year > this.qualifyingStudentCutoffYear
-        return [qualifies, !qualifies]
+    this.qualifyingDependentsFilled().flatMap((d) => {
+      if (d === undefined) {
+        return [undefined, undefined]
       }
-      return [undefined, undefined]
+      const age = this.f1040.qualifyingDependents.ageAtYearEnd(
+        d.dateOfBirth.getFullYear()
+      )
+      if (age < federal.QualifyingDependents.qualifyingDependentMaxAge) {
+        return [undefined, undefined]
+      }
+      const qualifies =
+        (d.qualifyingInfo?.isStudent ?? false) &&
+        age < federal.QualifyingDependents.qualifyingStudentMaxAge
+      return [qualifies, !qualifies]
     })
 
   // TODO: disability
   disabledFields = (): Array<boolean | undefined> =>
     this.years().flatMap((year) => {
-      if (year === undefined || year < this.qualifyingCutoffYear) {
+      if (
+        year === undefined ||
+        this.f1040.qualifyingDependents.ageAtYearEnd(year) >=
+          federal.QualifyingDependents.qualifyingDependentMaxAge
+      ) {
         return [undefined, undefined]
       }
       return [undefined, undefined]
