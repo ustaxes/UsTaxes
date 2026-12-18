@@ -45,11 +45,6 @@ KNOWN_ISSUES = (
         "untracked",
     ),
     KnownIssue(
-        "negative-agi-clamped",
-        "Form 1040 line 11 is clamped at zero (Math.max in Y2025 F1040.l11a).",
-        "untracked",
-    ),
-    KnownIssue(
         "ss-provisional-income-omits-unemployment",
         "The Social Security Benefits Worksheet omits unemployment from provisional income.",
         "untracked",
