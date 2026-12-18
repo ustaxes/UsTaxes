@@ -271,4 +271,26 @@ describe('AMT', () => {
 
     expect(f6251.isNeeded()).toEqual(false)
   })
+
+  // 2025 Form 6251 added line 1b, so page 1 has 33 boxes: f1_3 is line 1a,
+  // f1_4 is line 1b, f1_5 is line 2a and so on down to f1_33, line 11.
+  it('prints lines 1b through 11 in their own boxes', () => {
+    const f1040 = new F1040(cloneDeep(baseInformation), [])
+    const f6251 = new F6251(f1040)
+    expect(f6251.l11()).toBeGreaterThan(0)
+    expect(f6251.l11()).not.toEqual(f6251.l1b())
+
+    const instructions = f6251.fillInstructions()
+    const pdf = new Map(instructions.map((i) => [i.name, i.value]))
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_3[0]')).toEqual(f6251.l1a())
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_4[0]')).toEqual(f6251.l1b())
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_5[0]')).toEqual(f6251.l2a())
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_25[0]')).toEqual(f6251.l3())
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_26[0]')).toEqual(f6251.l4())
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_27[0]')).toEqual(f6251.l5())
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_33[0]')).toEqual(f6251.l11())
+
+    // Every box gets the same value as the position-based fields() list.
+    expect(instructions.map((i) => i.value)).toEqual(f6251.fields())
+  })
 })
