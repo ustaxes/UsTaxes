@@ -271,7 +271,7 @@ export const PartnershipIncome = (): ReactElement => {
         />
         {isPassive && (
           <LabeledInput
-            label="Prior-year unallowed passive loss (last year's Form 8582)"
+            label="Unallowed loss carried forward for this partnership only (2024 Form 8582, Part VIII column (b), on its row)"
             patternConfig={Patterns.currency}
             name="priorYearUnallowedLoss"
             required={false}

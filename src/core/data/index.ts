@@ -495,8 +495,10 @@ export interface Property {
   otherExpenseType?: string
   /**
    * Prior years' unallowed passive loss for this property, as a positive
-   * amount (prior-year Form 8582, Part VII, column (c)). Form 8582, Part IV
-   * (Part V if married filing separately), column (c).
+   * amount (prior-year Form 8582, Part VII, column (c), the same amount as
+   * Part VIII, column (b)). Form 8582, Part IV column (c), or Part V column
+   * (c) if married filing separately or if the property was also used as a
+   * home this year.
    */
   priorYearUnallowedLoss?: number
 }
@@ -543,8 +545,9 @@ export interface ScheduleK1Form1065 {
   unadjustedBasis?: number
   /**
    * Prior years' unallowed passive loss from this activity, as a positive
-   * amount (prior-year Form 8582, Part VII, column (c)). Only used when
-   * isPassive is set. Form 8582, Part V, column (c).
+   * amount (prior-year Form 8582, Part VII, column (c), the same amount as
+   * Part VIII, column (b)). Only used when isPassive is set. Form 8582,
+   * Part V, column (c).
    */
   priorYearUnallowedLoss?: number
 }

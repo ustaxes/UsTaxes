@@ -64,11 +64,22 @@ export interface PassiveActivityResult extends PassiveActivity {
 }
 
 /**
+ * Line 8: 50% of line 7, at most $25,000, rounded to whole dollars (50
+ * cents and over round up, as the form's whole-dollar rule allows). An odd
+ * line 7 would otherwise put 50 cents on line 9 and on one Schedule E
+ * line 22.
+ */
+const halfOfLine7 = (l7: number): number =>
+  Math.min(MAX_SPECIAL_ALLOWANCE, Math.round(l7 * 0.5))
+
+/**
  * Split total (at most the sum of the weights) over the weights pro rata
- * (Part VI column (b) and Part VII column (b) ratios), in whole dollars.
- * Each share is rounded down, then what was lost to rounding goes to the
- * largest fractional parts, so the shares add up to total. No share is
- * negative or more than its weight.
+ * (Part VI column (b) and Part VII column (b) ratios). Each share is
+ * rounded down to whole dollars, then what was lost to rounding goes to
+ * the largest fractional parts, so the shares add up to total. The shares
+ * are whole dollars when total is; any cents in total (from cents in the
+ * entered amounts) go to one share. No share is negative or more than its
+ * weight.
  */
 const allocate = (weights: number[], total: number): number[] => {
   const sum = _.sum(weights)
@@ -115,16 +126,21 @@ export default class F8582 extends F1040Attachment {
 
   /**
    * Schedule E Part I properties, one per column. Only passive income
-   * is counted:
+   * is counted, but a property's own income still absorbs its own
+   * prior-year unallowed loss:
    * - A dwelling the taxpayer also used as a home (Schedule E's
-   *   propertyUseTest fails) isn't a passive activity (Form 8582
-   *   instructions, Activities That Are Not Passive Activities, item 4). Its
-   *   rent is left out, and a prior-year loss entered for it goes in Part V,
-   *   because it wasn't an actively managed rental this year.
+   *   propertyUseTest fails) isn't a passive activity this year (Form 8582
+   *   instructions, Activities That Are Not Passive Activities, item 4). It
+   *   is a former passive activity (Former Passive Activities): its net
+   *   income is entered only up to its prior-year unallowed loss, a current
+   *   year loss isn't entered, and it goes in Part V because it didn't have
+   *   active participation as a rental this year.
    * - Net income from renting property to a business the taxpayer works in
    *   (self-rental) is recharacterized as nonpassive (Recharacterization of
-   *   Passive Income; Regulations section 1.469-2(f)(6)). A net loss from
-   *   it is still passive.
+   *   Passive Income; Regulations section 1.469-2(f)(6)). Only net income
+   *   after the property's own carried-forward losses is recharacterized,
+   *   so income up to its prior-year unallowed loss stays passive. A net
+   *   loss from it is still passive.
    */
   rentalActivities = (): PassiveActivity[] => {
     const scheduleE = this.f1040.scheduleE
@@ -132,17 +148,22 @@ export default class F8582 extends F1040Attachment {
     return this.f1040.info.realEstate.map((p, i) => {
       const usedAsHome = !scheduleE.propertyUseTest(p)
       const propertyNet = net[i] ?? 0
+      const prior = Math.max(0, p.priorYearUnallowedLoss ?? 0)
+      const incomeUpToPrior = Math.min(Math.max(0, propertyNet), prior)
+      const passiveNet = (): number => {
+        if (usedAsHome) return incomeUpToPrior
+        if (p.propertyType === 'selfRental' && propertyNet > 0) {
+          return incomeUpToPrior
+        }
+        return propertyNet
+      }
       return {
         name: p.address.address,
         part: this.activeParticipationAllowed() && !usedAsHome ? 'IV' : 'V',
         source: 'rental',
         index: i,
-        net: usedAsHome
-          ? 0
-          : p.propertyType === 'selfRental'
-            ? Math.min(0, propertyNet)
-            : propertyNet,
-        priorYearUnallowedLoss: Math.max(0, p.priorYearUnallowedLoss ?? 0)
+        net: passiveNet(),
+        priorYearUnallowedLoss: prior
       }
     })
   }
@@ -226,7 +247,7 @@ export default class F8582 extends F1040Attachment {
   l8 = (): number | undefined => {
     const l7 = this.l7()
     if (l7 === undefined) return undefined
-    return Math.min(MAX_SPECIAL_ALLOWANCE, l7 * 0.5)
+    return halfOfLine7(l7)
   }
 
   l9 = (): number | undefined =>
@@ -241,7 +262,7 @@ export default class F8582 extends F1040Attachment {
     // any passive activity loss.
     if (this.computingMagi || !this.partIIAppliesTo(l1d, l3)) return 0
     const l7 = Math.max(0, MAGI_LIMIT - this.magi())
-    return Math.min(-l1d, -l3, MAX_SPECIAL_ALLOWANCE, l7 * 0.5)
+    return Math.min(-l1d, -l3, halfOfLine7(l7))
   }
 
   // Part III

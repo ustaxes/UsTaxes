@@ -302,10 +302,17 @@ export default function RealEstate(): ReactElement {
           .value()}
       </Grid>
       <h4>Prior years</h4>
+      <p>
+        If some of this property&apos;s loss wasn&apos;t allowed in earlier
+        years, enter the amount carried forward for this property only: the
+        &quot;Unallowed loss&quot; on this property&apos;s row of your 2024 Form
+        8582 (Part VIII, column (b)). Don&apos;t enter the form&apos;s total,
+        and leave this blank if there is none.
+      </p>
       <Grid container spacing={2}>
         <LabeledInput
           name="priorYearUnallowedLoss"
-          label="Prior-year unallowed loss (last year's Form 8582)"
+          label="Unallowed loss carried forward for this property"
           patternConfig={Patterns.currency}
           required={false}
         />

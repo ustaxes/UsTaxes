@@ -94,9 +94,10 @@ export default class ScheduleE extends F1040Attachment {
 
   /**
    * The column royalties go in, counting across every Schedule E: the one
-   * after the last property. Royalties aren't passive, so they get their
-   * own column; sharing one with a rental would let Form 8582's limit on
-   * line 22 reach royalty income.
+   * after the last property, with type code 6. The Schedule E instructions
+   * say not to use line 22 for royalties. Sharing a column with a rental
+   * would also count the rental's loss twice: once through line 21 and
+   * line 24, and again through line 22 and line 25.
    */
   royaltyColumn = (): number | undefined =>
     this.f1040.info.otherIncome?.royaltyIncome === undefined

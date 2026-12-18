@@ -372,11 +372,41 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
     ])
     const f8582 = f1040.f8582
     expect(f8582?.l9()).toBe(25000)
-    expect(f1040.scheduleE.l22()).toEqual([-8334, -8333, -8333])
+    // Which column gets the extra dollar isn't prescribed; check that every
+    // share is whole, within a dollar of an equal split, and adds up.
+    const allowed = f1040.scheduleE.l22().map((v) => -(v ?? 0))
+    const carried = (f8582?.unallowedLossCarryforward() ?? []).map(
+      (c) => c.amount
+    )
+    expect(carried).toHaveLength(3)
+    allowed.forEach((v) => {
+      expect(Number.isInteger(v)).toBe(true)
+      expect(Math.abs(v - 25000 / 3)).toBeLessThan(1)
+    })
+    carried.forEach((v) => {
+      expect(Number.isInteger(v)).toBe(true)
+      expect(Math.abs(v - 5000 / 3)).toBeLessThan(1)
+    })
     expect(f1040.scheduleE.l25()).toBe(-25000)
-    expect(f8582?.unallowedLossCarryforward().map((c) => c.amount)).toEqual([
-      1666, 1667, 1667
+    expect(carried.reduce((t, v) => t + v, 0)).toBe(5000)
+  })
+
+  it('rounds line 8 to whole dollars', () => {
+    // MAGI of $100,003 makes line 7 $49,997, and half of that $24,998.50.
+    const f1040 = makeReturn(100003, [
+      rental('A', 0, 7001),
+      rental('B', 0, 13002),
+      rental('C', 0, 9003)
     ])
+    const f8582 = f1040.f8582
+    expect(f8582?.l6()).toBe(100003)
+    expect(f8582?.l7()).toBe(49997)
+    expect(f8582?.l8()).toBe(24999)
+    expect(f8582?.l9()).toBe(24999)
+    f1040.scheduleE.l22().forEach((v) => {
+      expect(Number.isInteger(v)).toBe(true)
+    })
+    expect(f1040.scheduleE.l25()).toBe(-24999)
   })
 
   it('never allocates an activity more than its own loss', () => {
@@ -386,8 +416,11 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
       rental('B', 0, 0.01)
     ])
     const results = f1040.f8582?.results() ?? []
-    expect(results.map((r) => r.unallowedLoss)).toEqual([0.01, 0.01])
-    expect(results.map((r) => r.allowedLoss)).toEqual([0, 0])
+    expect(results).toHaveLength(2)
+    results.forEach((r) => {
+      expect(r.unallowedLoss).toBeCloseTo(0.01, 6)
+      expect(r.allowedLoss).toBeCloseTo(0, 6)
+    })
   })
 
   it('lets passive income offset a rental loss when married filing separately', () => {
@@ -418,6 +451,36 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
     ])
   })
 
+  it('lets self-rental income absorb its own prior-year loss', () => {
+    // Only net income after the property's carried-forward losses is
+    // recharacterized as nonpassive (Regulations section 1.469-2(f)(6)).
+    const shop = (rent: number): Property => ({
+      ...rental('Shop', rent, 10000, 15000),
+      propertyType: 'selfRental'
+    })
+    // $10,000 of income against a $15,000 prior-year loss, with no special
+    // allowance at $200,000 MAGI.
+    const f1040 = makeReturn(200000, [shop(20000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l1a()).toBe(10000)
+    expect(f8582?.l1c()).toBe(-15000)
+    expect(f8582?.l9()).toBe(0)
+    expect(f1040.scheduleE.l22()).toEqual([-10000, undefined, undefined])
+    expect(f1040.scheduleE.l26()).toBe(0)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'Shop', amount: 5000 }
+    ])
+    expect(f1040.l11b()).toBe(200000)
+
+    // $30,000 of income: $15,000 absorbs the prior-year loss, and the other
+    // $15,000 is nonpassive.
+    const more = makeReturn(200000, [shop(40000)])
+    expect(more.f8582?.l1a()).toBe(15000)
+    expect(more.scheduleE.l22()).toEqual([-15000, undefined, undefined])
+    expect(more.scheduleE.l26()).toBe(15000)
+    expect(more.f8582?.unallowedLossCarryforward()).toEqual([])
+  })
+
   it('limits a self-rental loss like any other rental loss', () => {
     const f1040 = makeReturn(60000, [
       { ...rental('Shop', 0, 10000), propertyType: 'selfRental' }
@@ -437,6 +500,39 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
     expect(f1040.f8582?.l1a()).toBe(0)
     expect(f1040.f8582?.l2a()).toBe(0)
     expect(f1040.scheduleE.l29bg()).toBe(0)
+  })
+
+  it('lets a home used personally absorb its own prior-year loss with its income', () => {
+    // Former Passive Activities: a prior-year unallowed loss is allowed up
+    // to the activity's current year net income. Expenses aren't deducted
+    // for a property used as a home, so line 21 is the rent.
+    const home = (rent: number): Property => ({
+      ...rental('Cabin', rent, 0, 8000),
+      propertyType: 'vacation',
+      rentalDays: 100,
+      personalUseDays: 30
+    })
+    const f1040 = makeReturn(200000, [home(12000)])
+    const f8582 = f1040.f8582
+    expect(f8582?.l1a()).toBe(0)
+    expect(f8582?.l2a()).toBe(8000)
+    expect(f8582?.l2c()).toBe(-8000)
+    expect(f8582?.l3()).toBe(0)
+    expect(f1040.scheduleE.l22()).toEqual([-8000, undefined, undefined])
+    expect(f1040.scheduleE.l26()).toBe(4000)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([])
+    expect(f1040.l11b()).toBe(204000)
+
+    // Income less than the prior-year loss: only that much is allowed. It's
+    // in Part V, so there's no special allowance even at $50,000 MAGI.
+    const less = makeReturn(50000, [home(5000)])
+    expect(less.f8582?.l2a()).toBe(5000)
+    expect(less.f8582?.partIIApplies()).toBe(false)
+    expect(less.scheduleE.l22()).toEqual([-5000, undefined, undefined])
+    expect(less.scheduleE.l26()).toBe(0)
+    expect(less.f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'Cabin', amount: 3000 }
+    ])
   })
 
   it('keeps royalties out of a rental column limited by Form 8582', () => {
@@ -506,12 +602,28 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
         const f8582 = f1040.f8582
         if (f8582 !== undefined) {
           const results = f8582.results()
+          const l3 = f8582.l3()
           results.forEach((r) => {
             expect(r.allowedLoss).toBeGreaterThanOrEqual(0)
             expect(r.unallowedLoss).toBeGreaterThanOrEqual(0)
+            // Part VIII: the allowed and unallowed parts make up the
+            // activity's net loss plus its prior-year unallowed loss.
+            expect(r.allowedLoss + r.unallowedLoss).toBeCloseTo(
+              r.netLoss + r.priorYearUnallowedLoss,
+              6
+            )
+            // Part VI: only Part IV activities share the special allowance.
+            if (r.part === 'V') expect(r.specialAllowance).toBe(0)
           })
+          // Part VII: the unallowed losses add up to line 3 (as a positive
+          // amount) less line 9, and to nothing when line 3 isn't a loss.
+          const unallowed = results.reduce((t, r) => t + r.unallowedLoss, 0)
+          expect(unallowed).toBeCloseTo(Math.max(0, -l3 - (f8582.l9() ?? 0)), 6)
+          if (l3 >= 0) {
+            expect(f8582.unallowedLossCarryforward()).toEqual([])
+          }
           const allowed = results.reduce((t, r) => t + r.allowedLoss, 0)
-          if (f8582.l3() < 0) {
+          if (l3 < 0) {
             expect(allowed).toBeCloseTo(f8582.l11(), 6)
           }
         }
