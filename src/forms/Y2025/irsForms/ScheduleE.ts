@@ -229,6 +229,15 @@ export default class ScheduleE extends F1040Attachment {
     return [0, 1, 2].map((i) => losses.at(3 * this.page + i)) as MatrixRow
   }
 
+  /**
+   * Line 22 as printed: the form has parentheses around it, so the loss is
+   * filled without its sign (like line 25; see #2771).
+   */
+  l22Printed = (): MatrixRow =>
+    this.l22().map((v) =>
+      v === undefined ? undefined : Math.abs(v)
+    ) as MatrixRow
+
   // Lines 23a-26 total every Schedule E's columns.
   l23a = (): number => _.sum(this.rents())
   l23b = (): number => _.sum(this.royalties())
@@ -368,7 +377,7 @@ export default class ScheduleE extends F1040Attachment {
       ...this.l19().flat(),
       ...this.l20(),
       ...this.l21(),
-      ...this.l22()
+      ...this.l22Printed()
     ]
     const rest: Field[] = [
       this.l23a(),
@@ -475,7 +484,7 @@ export default class ScheduleE extends F1040Attachment {
     const l4 = this.l4()
     const l20 = this.l20()
     const l21 = this.l21()
-    const l22 = this.l22()
+    const l22 = this.l22Printed()
 
     const [k1a, k1b, k1c, k1d] = [0, 1, 2, 3].map(k1InfoRow)
     const [ki0, ki1, ki2, ki3] = [0, 1, 2, 3].map(k1IncomeRow)

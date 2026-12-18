@@ -138,6 +138,12 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
     expect(f8582?.l9()).toBe(25000)
     expect(f1040.scheduleE.l22()).toEqual([-25000, undefined, undefined])
     expect(f1040.scheduleE.l25()).toBe(-25000)
+    // Line 22 has parentheses printed on the form, so it's filled unsigned.
+    expect(
+      f1040.scheduleE
+        .fillInstructions()
+        .find((f) => f.name.endsWith('Line22[0].f1_74[0]'))?.value
+    ).toBe(25000)
     expect(f1040.l11b()).toBe(35000)
     expect(f8582?.unallowedLossCarryforward()).toEqual([
       { name: 'A', amount: 15000 }
