@@ -2,38 +2,73 @@ import type { ReactElement } from 'react'
 import { useEffect } from 'react'
 import { Helmet } from 'react-helmet'
 import { useForm, FormProvider } from 'react-hook-form'
-import type { TaxesState } from 'ustaxes/redux'
+import { useSelector as useYearsSelector } from 'react-redux'
+import type { TaxesState, YearsTaxesState } from 'ustaxes/redux'
 import { useDispatch, useSelector } from 'ustaxes/redux'
 import { LabeledInput, LabeledRadio } from './input'
 import { Patterns } from './Patterns'
 import { saveRefundInfo } from 'ustaxes/redux/actions'
 import _ from 'lodash'
 
-import type { Refund } from 'ustaxes/core/data'
+import type { AccountType, Refund, TaxYear } from 'ustaxes/core/data'
+import { TaxYears } from 'ustaxes/core/data'
 import { usePager } from './pager'
 import { Grid } from '@material-ui/core'
 import { intentionallyFloat } from 'ustaxes/core/util'
 
-const blankFormData: Partial<Refund> = {
-  routingNumber: '',
-  accountNumber: '',
-  accountType: undefined
+// Form 1040 line 36 is only computed from the 2025 forms onward.
+const FIRST_YEAR_WITH_LINE_36 = TaxYears.Y2025
+
+interface RefundUserInput {
+  routingNumber: string
+  accountNumber: string
+  accountType?: AccountType
+  appliedToEstimatedTax: string
 }
 
-export default function RefundBankAccount(): ReactElement {
-  const refund: Partial<Refund> =
-    useSelector((state: TaxesState) => {
-      return state.information.refund
-    }) ?? {}
+const blankUserInput: RefundUserInput = {
+  routingNumber: '',
+  accountNumber: '',
+  accountType: undefined,
+  appliedToEstimatedTax: ''
+}
 
-  const defaultValues: Partial<Refund> = {
-    ...blankFormData,
-    ...refund
-  }
+export const toRefund = (formData: RefundUserInput): Refund => ({
+  routingNumber: formData.routingNumber,
+  accountNumber: formData.accountNumber,
+  // The radio is required, so it is set by the time the form submits.
+  accountType: formData.accountType as AccountType,
+  // A blank field means the whole overpayment is refunded.
+  appliedToEstimatedTax:
+    formData.appliedToEstimatedTax === ''
+      ? undefined
+      : Number(formData.appliedToEstimatedTax)
+})
+
+export const toRefundUserInput = (refund?: Refund): RefundUserInput =>
+  refund === undefined
+    ? blankUserInput
+    : {
+        routingNumber: refund.routingNumber,
+        accountNumber: refund.accountNumber,
+        accountType: refund.accountType,
+        appliedToEstimatedTax: refund.appliedToEstimatedTax?.toString() ?? ''
+      }
+
+export default function RefundBankAccount(): ReactElement {
+  const refund: Refund | undefined = useSelector(
+    (state: TaxesState) => state.information.refund
+  )
+  const activeYear: TaxYear = useYearsSelector(
+    (state: YearsTaxesState) => state.activeYear
+  )
+  const year = TaxYears[activeYear]
+
+  const defaultValues: RefundUserInput = toRefundUserInput(refund)
 
   const { navButtons, onAdvance } = usePager()
 
-  const methods = useForm<Refund>({ defaultValues })
+  const methods = useForm<RefundUserInput>({ defaultValues })
   const {
     handleSubmit,
     reset,
@@ -44,7 +79,7 @@ export default function RefundBankAccount(): ReactElement {
   const dispatch = useDispatch()
 
   const currentValues = {
-    ...blankFormData,
+    ...blankUserInput,
     ...getValues()
   }
 
@@ -57,8 +92,8 @@ export default function RefundBankAccount(): ReactElement {
   })
 
   // component functions
-  const onSubmit = (formData: Refund): void => {
-    dispatch(saveRefundInfo(formData))
+  const onSubmit = (formData: RefundUserInput): void => {
+    dispatch(saveRefundInfo(toRefund(formData)))
     onAdvance()
   }
 
@@ -70,18 +105,18 @@ export default function RefundBankAccount(): ReactElement {
         </Helmet>
         <h2>Refund Information</h2>
         <Grid container spacing={2}>
-          <LabeledInput
+          <LabeledInput<RefundUserInput>
             label="Bank Routing number"
             patternConfig={Patterns.bankRouting}
             name="routingNumber"
           />
 
-          <LabeledInput
+          <LabeledInput<RefundUserInput>
             label="Bank Account number"
             patternConfig={Patterns.bankAccount}
             name="accountNumber"
           />
-          <LabeledRadio<Refund>
+          <LabeledRadio<RefundUserInput>
             label="Account Type"
             name="accountType"
             values={[
@@ -89,6 +124,16 @@ export default function RefundBankAccount(): ReactElement {
               ['Savings', 'savings']
             ]}
           />
+          {year >= FIRST_YEAR_WITH_LINE_36 && (
+            <LabeledInput<RefundUserInput>
+              label={`Amount of your overpayment to apply to ${
+                year + 1
+              } estimated tax (leave blank to have it all refunded)`}
+              patternConfig={Patterns.currency}
+              name="appliedToEstimatedTax"
+              required={false}
+            />
+          )}
         </Grid>
         {navButtons}
       </FormProvider>

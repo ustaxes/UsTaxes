@@ -91,6 +91,11 @@ export interface Refund {
   routingNumber: string
   accountNumber: string
   accountType: AccountType
+  /**
+   * Part of the overpayment to apply to next year's estimated tax
+   * instead of refunding it (Form 1040 line 36).
+   */
+  appliedToEstimatedTax?: number
 }
 
 export interface IncomeW2 {
