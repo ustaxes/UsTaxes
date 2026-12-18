@@ -19,13 +19,7 @@ export default class QualifyingDependents {
     this.year - d.dateOfBirth.getFullYear() <
     federal.QualifyingDependents.childMaxAge
 
-  qualifiesOther = (d: Dependent): boolean =>
-    d.qualifyingInfo !== undefined &&
-    !this.qualifiesChild(d) &&
-    this.year - d.dateOfBirth.getFullYear() <
-      (d.qualifyingInfo.isStudent
-        ? federal.QualifyingDependents.qualifyingStudentMaxAge
-        : federal.QualifyingDependents.qualifyingDependentMaxAge)
+  qualifiesOther = (d: Dependent): boolean => !this.qualifiesChild(d)
 
   qualifyingChildren = (): Dependent[] =>
     this.f1040.info.taxPayer.dependents.filter((dep) =>

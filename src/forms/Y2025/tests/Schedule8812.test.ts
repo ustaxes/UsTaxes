@@ -180,10 +180,11 @@ describe('Schedule 8812 with Form 2555 (2025)', () => {
   })
 })
 
-describe('Other dependent age limits (2025)', () => {
+describe('Other dependent credit (2025)', () => {
   const singleWithDependent = (
     birthDate: string,
-    isStudent: boolean
+    qualifyingInfo?: { numberOfMonths: number; isStudent: boolean },
+    relationship = 'son'
   ): F1040 => {
     const dep: Dependent = {
       firstName: 'Dep',
@@ -192,8 +193,8 @@ describe('Other dependent age limits (2025)', () => {
       role: PersonRole.DEPENDENT,
       isBlind: false,
       dateOfBirth: new Date(birthDate),
-      relationship: 'son',
-      qualifyingInfo: { numberOfMonths: 12, isStudent }
+      relationship,
+      qualifyingInfo
     }
     const w2: IncomeW2 = {
       employer: { EIN: '111111111', employerName: 'employer' },
@@ -233,7 +234,10 @@ describe('Other dependent age limits (2025)', () => {
   }
 
   it('gives a 20-year-old student the credit for other dependents', () => {
-    const f1040 = singleWithDependent('2005-06-15', true)
+    const f1040 = singleWithDependent('2005-06-15', {
+      numberOfMonths: 12,
+      isStudent: true
+    })
     const dep = f1040.info.taxPayer.dependents[0]
     expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(true)
     expect(f1040._depField(20)).toBe(true)
@@ -243,14 +247,28 @@ describe('Other dependent age limits (2025)', () => {
     expect(f1040.l19()).toBe(500)
   })
 
-  it('does not treat a 20-year-old non-student as qualifying under the age test', () => {
-    const f1040 = singleWithDependent('2005-06-15', false)
+  it('gives a 20-year-old non-student the credit for other dependents', () => {
+    const f1040 = singleWithDependent('2005-06-15', {
+      numberOfMonths: 12,
+      isStudent: false
+    })
     const dep = f1040.info.taxPayer.dependents[0]
-    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(false)
-    expect(f1040._depField(20)).toBe(false)
-    expect(f1040._otherDepField(9)).toBe(false)
-    expect(f1040.schedule8812.isNeeded()).toBe(false)
-    expect(f1040.schedule8812.l6()).toBe(0)
-    expect(f1040.l19()).toBe(0)
+    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(true)
+    expect(f1040._depField(20)).toBe(true)
+    expect(f1040._otherDepField(9)).toBe(true)
+    expect(f1040.schedule8812.isNeeded()).toBe(true)
+    expect(f1040.schedule8812.l6()).toBe(1)
+    expect(f1040.l19()).toBe(500)
+  })
+
+  it('gives a dependent parent without qualifyingInfo the credit for other dependents', () => {
+    const f1040 = singleWithDependent('1955-06-15', undefined, 'parent')
+    const dep = f1040.info.taxPayer.dependents[0]
+    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(true)
+    expect(f1040._depField(20)).toBe(true)
+    expect(f1040._otherDepField(9)).toBe(true)
+    expect(f1040.schedule8812.isNeeded()).toBe(true)
+    expect(f1040.schedule8812.l6()).toBe(1)
+    expect(f1040.l19()).toBe(500)
   })
 })

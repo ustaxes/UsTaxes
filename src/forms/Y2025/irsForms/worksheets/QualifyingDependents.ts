@@ -27,13 +27,7 @@ export default class QualifyingDependents {
 
   qualifiesOther = (d: Dependent): boolean =>
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    d !== undefined &&
-    d.qualifyingInfo !== undefined &&
-    !this.qualifiesChild(d) &&
-    this.ageAtYearEnd(d.dateOfBirth.getFullYear()) <
-      (d.qualifyingInfo.isStudent
-        ? federal.QualifyingDependents.qualifyingStudentMaxAge
-        : federal.QualifyingDependents.qualifyingDependentMaxAge)
+    d !== undefined && !this.qualifiesChild(d)
 
   qualifyingChildren = (): Dependent[] =>
     this.f1040.info.taxPayer.dependents.filter((dep) =>
