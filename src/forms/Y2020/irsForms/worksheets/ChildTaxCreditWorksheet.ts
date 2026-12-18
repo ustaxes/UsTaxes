@@ -15,13 +15,7 @@ export default class ChildTaxCreditWorksheet {
   qualifiesChild = (d: Dependent): boolean =>
     this.year - d.dateOfBirth.getFullYear() < QualifyingDependents.childMaxAge
 
-  qualifiesOther = (d: Dependent): boolean =>
-    d.qualifyingInfo !== undefined &&
-    !this.qualifiesChild(d) &&
-    this.year - d.dateOfBirth.getFullYear() <
-      (d.qualifyingInfo.isStudent
-        ? QualifyingDependents.qualifyingDependentMaxAge
-        : QualifyingDependents.qualifyingStudentMaxAge)
+  qualifiesOther = (d: Dependent): boolean => !this.qualifiesChild(d)
 
   // worksheet line 1
   numberQualifyingChildren = (): number =>
@@ -37,7 +31,7 @@ export default class ChildTaxCreditWorksheet {
   numberQualifyingOtherDependents = (): number =>
     this.f1040.info.taxPayer.dependents.reduce(
       (total, dependent) =>
-        this.qualifiesOther(dependent) ? total : total + 1,
+        this.qualifiesOther(dependent) ? total + 1 : total,
       0
     )
 
