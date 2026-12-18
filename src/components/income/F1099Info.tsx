@@ -92,6 +92,7 @@ interface F1099UserInput {
   payer: string
   // Int fields
   interest: string | number
+  taxExemptInterest: string | number
   // B Fields
   shortTermProceeds: string | number
   shortTermCostBasis: string | number
@@ -101,6 +102,7 @@ interface F1099UserInput {
   dividends: string | number
   qualifiedDividends: string | number
   totalCapitalGainsDistributions: string | number
+  exemptInterestDividends: string | number
   personRole?: PersonRole.PRIMARY | PersonRole.SPOUSE
   // R fields
   grossDistribution: string | number
@@ -117,6 +119,7 @@ const blankUserInput: F1099UserInput = {
   formType: undefined,
   payer: '',
   interest: '',
+  taxExemptInterest: '',
   // B Fields
   shortTermProceeds: '',
   shortTermCostBasis: '',
@@ -126,6 +129,7 @@ const blankUserInput: F1099UserInput = {
   dividends: '',
   qualifiedDividends: '',
   totalCapitalGainsDistributions: '',
+  exemptInterestDividends: '',
   // R fields
   grossDistribution: '',
   taxableAmount: '',
@@ -147,14 +151,18 @@ const toUserInput = (f: Supported1099): F1099UserInput => ({
     switch (f.type) {
       case Income1099Type.INT: {
         return {
-          interest: f.form.income
+          interest: f.form.income,
+          taxExemptInterest: f.form.taxExemptInterest ?? ''
         }
       }
       case Income1099Type.B: {
         return f.form
       }
       case Income1099Type.DIV: {
-        return f.form
+        return {
+          ...f.form,
+          exemptInterestDividends: f.form.exemptInterestDividends ?? ''
+        }
       }
       case Income1099Type.R: {
         return f.form
@@ -169,6 +177,10 @@ const toUserInput = (f: Supported1099): F1099UserInput => ({
   })()
 })
 
+// Optional boxes left blank are saved as undefined rather than 0.
+const optionalNumber = (value: string | number): number | undefined =>
+  value === '' ? undefined : Number(value)
+
 const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
   switch (input.formType) {
     case Income1099Type.INT: {
@@ -177,7 +189,8 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
         personRole: input.personRole ?? PersonRole.PRIMARY,
         type: input.formType,
         form: {
-          income: Number(input.interest)
+          income: Number(input.interest),
+          taxExemptInterest: optionalNumber(input.taxExemptInterest)
         }
       }
     }
@@ -204,7 +217,8 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
           qualifiedDividends: Number(input.qualifiedDividends),
           totalCapitalGainsDistributions: Number(
             input.totalCapitalGainsDistributions
-          )
+          ),
+          exemptInterestDividends: optionalNumber(input.exemptInterestDividends)
         }
       }
     }
@@ -297,6 +311,12 @@ export default function F1099Info(): ReactElement {
         patternConfig={Patterns.currency}
         name="interest"
       />
+      <LabeledInput
+        label={boxLabel('8', 'Tax-exempt interest')}
+        patternConfig={Patterns.currency}
+        name="taxExemptInterest"
+        required={false}
+      />
     </Grid>
   )
 
@@ -351,6 +371,12 @@ export default function F1099Info(): ReactElement {
         label={boxLabel('2a', 'Total capital gains distributions')}
         patternConfig={Patterns.currency}
         name="totalCapitalGainsDistributions"
+      />
+      <LabeledInput
+        label={boxLabel('12', 'Exempt-interest dividends')}
+        patternConfig={Patterns.currency}
+        name="exemptInterestDividends"
+        required={false}
       />
     </Grid>
   )

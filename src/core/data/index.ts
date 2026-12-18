@@ -152,6 +152,8 @@ export interface F1099DAData {
 
 export interface F1099IntData {
   income: number
+  /** Tax-exempt interest (1099-INT box 8). Flows to Form 1040 line 2a. */
+  taxExemptInterest?: number
   /**
    * Specified private activity bond interest (1099-INT box 9).
    * Flows to Form 6251 line 2g for AMT.
@@ -163,6 +165,8 @@ export interface F1099DivData {
   dividends: number
   qualifiedDividends: number
   totalCapitalGainsDistributions: number
+  /** Exempt-interest dividends (1099-DIV box 12). Flows to Form 1040 line 2a. */
+  exemptInterestDividends?: number
   /**
    * Specified private activity bond interest dividends (1099-DIV box 6).
    * Flows to Form 6251 line 2g for AMT.

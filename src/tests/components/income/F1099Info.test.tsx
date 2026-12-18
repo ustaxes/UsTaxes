@@ -9,6 +9,7 @@ import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from 'ustaxes/testUtil'
+import TaxesStateMethods from 'ustaxes/redux/TaxesState'
 
 const testW2sSpouse: IncomeW2 = {
   employer: { EIN: '111111111', employerName: 'w2s employer name' },
@@ -204,6 +205,78 @@ describe('F1099Info', () => {
       await waitFor(() => {
         expect(screen.getByText('1099-B')).toBeInTheDocument()
       })
+    })
+
+    it('saves tax-exempt interest from 1099-INT box 8', async () => {
+      const { store, labelTextChange, selectOption, buttonClick } =
+        setup(testInformationState)
+
+      buttonClick('Add')
+      selectOption('Form Type', Income1099Type.INT)
+      labelTextChange(
+        'Enter name of bank, broker firm, or other payer',
+        'payer-name'
+      )
+      selectOption(/Recipient/, PersonRole.PRIMARY)
+      labelTextChange(/Interest Income/, '100')
+      labelTextChange(/Tax-exempt interest/, '250')
+      buttonClick('Save')
+
+      await waitFor(() =>
+        expect(
+          new TaxesStateMethods(store.getState())
+            .info()
+            .f1099s.map((f) => f.form)
+        ).toContainEqual({ income: 100, taxExemptInterest: 250 })
+      )
+    })
+
+    it('saves exempt-interest dividends from 1099-DIV box 12', async () => {
+      const { store, labelTextChange, selectOption, buttonClick } =
+        setup(testInformationState)
+
+      buttonClick('Add')
+      selectOption('Form Type', Income1099Type.DIV)
+      labelTextChange(
+        'Enter name of bank, broker firm, or other payer',
+        'payer-name'
+      )
+      selectOption(/Recipient/, PersonRole.PRIMARY)
+      labelTextChange(/Total Dividends/, '100')
+      labelTextChange(/Qualified Dividends/, '50')
+      labelTextChange(/Total capital gains distributions/, '0')
+      labelTextChange(/Exempt-interest dividends/, '75')
+      buttonClick('Save')
+
+      await waitFor(() =>
+        expect(
+          new TaxesStateMethods(store.getState())
+            .info()
+            .f1099s.map((f) => f.form)
+        ).toContainEqual({
+          dividends: 100,
+          qualifiedDividends: 50,
+          totalCapitalGainsDistributions: 0,
+          exemptInterestDividends: 75
+        })
+      )
+    })
+
+    it('leaves a blank box 8 unset when editing a 1099-INT', async () => {
+      const { store, labelTextChange, buttonClick } =
+        setup(testInformationState)
+
+      userEvent.click(screen.getAllByRole('button')[0])
+      labelTextChange(/Interest Income/, '500')
+      buttonClick('Save')
+
+      await waitFor(() =>
+        expect(
+          new TaxesStateMethods(store.getState())
+            .info()
+            .f1099s.map((f) => f.form)
+        ).toEqual([{ income: 500 }])
+      )
     })
   })
 })
