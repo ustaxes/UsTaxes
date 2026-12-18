@@ -206,7 +206,7 @@ class WaiverTest(CompareCase):
 
     def test_write_and_load_round_trip(self):
         exp = Expectations(
-            {"a": Expectation("negative-agi-clamped", DIGEST, "agi", {"eitc": (1.0, 0.0, 0.0), "agi": (0.0, -5.0, -5.0)})},
+            {"a": Expectation("schedule-c-not-on-return", DIGEST, "agi", {"eitc": (1.0, 0.0, 0.0), "agi": (0.0, -5.0, -5.0)})},
             {"eitc": ("a", "b")},
             "rev",
         )
@@ -220,7 +220,7 @@ class WaiverTest(CompareCase):
         self.assertEqual(loaded.baseline_revision, "rev")
 
     def test_load_rejects_invalid_entries(self):
-        good = {"issue": "negative-agi-clamped", "input_digest": DIGEST, "anchor": "agi", "fields": {"agi": [0, -5, -5]}}
+        good = {"issue": "schedule-c-not-on-return", "input_digest": DIGEST, "anchor": "agi", "fields": {"agi": [0, -5, -5]}}
         bad = {
             "unknown issue": good | {"issue": "nope"},
             "unknown field": good | {"fields": {"agi": [0, -5, -5], "agii": [1, 2, 2]}},
@@ -436,7 +436,7 @@ class VerdictTest(CompareCase):
 
     def test_unexplained_is_a_finding_with_or_without_strict(self):
         r = self.compare(u=self.outputs | {"agi": 5})
-        cases = self.all_issues() | {"test": Triage("negative-agi-clamped", "agi")}
+        cases = self.all_issues() | {"test": Triage("schedule-c-not-on-return", "agi")}
         yr = self.year_run({"test": r}, cases, unjudged={})
         for strict in (False, True):
             self.assertEqual(run.verdict([yr], strict)[0], run.EXIT_FINDINGS)
@@ -446,7 +446,7 @@ class VerdictTest(CompareCase):
         stale_issue = self.year_run({"test": r}, {"test": Triage()}, unjudged={})
         self.assertEqual(run.verdict([stale_issue], False)[0], run.EXIT_OK)
         self.assertEqual(run.verdict([stale_issue], True)[0], run.EXIT_MAYBE_FIXED)
-        exp = Expectation("negative-agi-clamped", "d", "agi", {"agi": (0, -5, -5)})
+        exp = Expectation("schedule-c-not-on-return", "d", "agi", {"agi": (0, -5, -5)})
         unused = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, {"test": exp}, unjudged={})
         self.assertEqual(run.verdict([unused], True)[0], run.EXIT_MAYBE_FIXED)
         lower = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, unjudged={"eitc": ("test",)})
@@ -1001,7 +1001,7 @@ class MainTest(CompareCase):
         self.exp_path = self.tmp / "y2025.json"
         oracle = self.outputs | {"agi": 100}
         self.waived = Expectation(
-            "negative-agi-clamped", fingerprint(normalize(self.scenarios[0])), "agi", {"agi": (0, 100, 100)}
+            "schedule-c-not-on-return", fingerprint(normalize(self.scenarios[0])), "agi", {"agi": (0, 100, 100)}
         )
         write_expectations(self.exp_path, Expectations({"a": self.waived}, {}, "rev", self.exp_path))
         self.oracle = oracle
@@ -1026,7 +1026,7 @@ class MainTest(CompareCase):
             mock.patch.object(run, "load", lambda year: self.scenarios),
             mock.patch.object(run, "load_expectations", lambda year: load_expectations(year, self.exp_path)),
             mock.patch.object(run, "versions", lambda cfg: {}),
-            mock.patch.object(run, "KNOWN_ISSUES", tuple(i for i in KNOWN_ISSUES if i.id == "negative-agi-clamped")),
+            mock.patch.object(run, "KNOWN_ISSUES", tuple(i for i in KNOWN_ISSUES if i.id == "schedule-c-not-on-return")),
             mock.patch("sys.argv", ["run.py", "--out", str(self.tmp / "out"), *argv]),
         ]
         for p in patches:
@@ -1042,7 +1042,7 @@ class MainTest(CompareCase):
     def test_bad_arguments(self):
         for argv in (["--random", "5", "--strict"], ["--random", "5", "--update-expectations"],
                      ["--random", "0"], ["--examples", "-1"], ["--year", "2024"],
-                     ["--record", "negative-agi-clamped"], ["--record", "x", "a", "--update-expectations"]):
+                     ["--record", "schedule-c-not-on-return"], ["--record", "x", "a", "--update-expectations"]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.main(*argv), 2)
 
@@ -1076,13 +1076,13 @@ class MainTest(CompareCase):
         before = self.exp_path.read_text()
         self.ustaxes = self.outputs | {"qbid": 7}  # a new mismatch: recording would add qbid
         # The oracles disagree on eitc where that isn't recorded: exit 5.
-        code = self.main("--record", "negative-agi-clamped", "a", pe=self.oracle | {"eitc": 500})
+        code = self.main("--record", "schedule-c-not-on-return", "a", pe=self.oracle | {"eitc": 500})
         self.assertEqual(code, run.EXIT_HARNESS)
         self.assertEqual(self.exp_path.read_text(), before)
 
     def test_record(self):
         self.ustaxes = self.outputs | {"eitc": 50}
-        self.assertEqual(self.main("--record", "negative-agi-clamped", "a"), run.EXIT_FINDINGS)
+        self.assertEqual(self.main("--record", "schedule-c-not-on-return", "a"), run.EXIT_FINDINGS)
         self.assertEqual(set(load_expectations(2025, self.exp_path).returns["a"].fields), {"agi", "eitc"})
         self.assertEqual(self.main("--strict"), run.EXIT_OK)
 

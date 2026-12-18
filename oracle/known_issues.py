@@ -45,16 +45,6 @@ KNOWN_ISSUES = (
         "untracked",
     ),
     KnownIssue(
-        "negative-agi-clamped",
-        "Form 1040 line 11 is clamped at zero (Math.max in Y2025 F1040.l11a).",
-        "untracked",
-    ),
-    KnownIssue(
-        "ss-provisional-income-omits-unemployment",
-        "The Social Security Benefits Worksheet omits unemployment from provisional income.",
-        "untracked",
-    ),
-    KnownIssue(
         "eitc-childless-age-test",
         "Childless filers get the EITC when neither spouse is 25–64 (the age test is a TODO in Y2025 ScheduleEIC).",
         "untracked",
