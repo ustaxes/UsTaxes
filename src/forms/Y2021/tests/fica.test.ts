@@ -11,7 +11,6 @@ import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import { run } from 'ustaxes/core/util'
 import { blankState } from 'ustaxes/redux/reducer'
 import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
-import * as fc from 'fast-check'
 import { expectedExcessSSTax } from 'ustaxes/tests/excessSSTax'
 
 jest.setTimeout(30000)
@@ -67,8 +66,6 @@ const sampleInfo: ValidatedInformation = {
   }
 }
 
-const hasSSRefund = (f1040: F1040): boolean => f1040.schedule3.l11() > 0
-
 const expectedExcess = (w2s: IncomeW2[]): number =>
   expectedExcessSSTax(w2s, fica)
 
@@ -91,40 +88,43 @@ function hasAttachment<FormType>(
 }
 
 describe('fica', () => {
-  it('should give refund SS tax overpayment only in some conditions', async () => {
+  it('should report the excess SS withholding figured separately for each person', async () => {
     await testKit.with1040Assert((forms) => {
       const f1040 = commonTests.findF1040OrFail(forms)
-      const ssRefund = f1040.schedule3.l11()
       const w2s = f1040.validW2s()
+      const expected = expectedExcess(w2s)
       for (const role of [PersonRole.PRIMARY, PersonRole.SPOUSE] as const) {
         if (w2s.filter((w2) => w2.personRole === role).length <= 1) {
-          // A person with one or fewer W2s never has a claimable excess
+          // A person with one or fewer W-2s never has a claimable excess.
           expect(f1040.schedule3.excessSSTaxWithholdingFor(role)).toEqual(0)
         }
       }
-      if (expectedExcess(w2s) > 0) {
-        expect(ssRefund).toBeGreaterThan(0)
-        expect(hasAttachment(forms, Schedule3)).toEqual(true)
-      } else {
-        expect(ssRefund).toEqual(0)
+      // Compare the computed amount, not the whole-dollar PDF display.
+      expect(f1040.schedule3.l11()).toBeCloseTo(expected, 2)
+      if (expected > 0) {
+        expect(hasAttachment(forms, Schedule3)).toBe(true)
       }
       return Promise.resolve()
     })
   })
 
-  it('should give SS refund figured separately for each person', async () => {
-    await testKit.with1040Assert((forms) => {
-      const f1040 = commonTests.findF1040OrFail(forms)
-      if (hasSSRefund(f1040)) {
-        const ssRefund = f1040.schedule3.l11()
-        expect(displayRound(ssRefund)).not.toBeUndefined()
-        expect(ssRefund).toBeCloseTo(expectedExcess(f1040.validW2s()), 2)
-      } else {
-        fc.pre(false)
-      }
-
-      return Promise.resolve()
-    })
+  it('should report $0.40 of excess SS withholding before PDF rounding', () => {
+    const testInfo: ValidatedInformation = {
+      ...sampleInfo,
+      w2s: [
+        { ...sampleW2, ssWages: 75000, ssWithholding: 4500 },
+        {
+          ...sampleW2,
+          employer: { EIN: '222222222', employerName: 'second employer' },
+          ssWages: 75000,
+          ssWithholding: 4354
+        }
+      ]
+    }
+    const forms = run(testKit.builder.build(testInfo, []).f1040()).orThrow()
+    const f1040 = commonTests.findF1040OrFail(forms)
+    expect(f1040.schedule3.l11()).toBeCloseTo(0.4, 2)
+    expect(hasAttachment(forms, Schedule3)).toBe(true)
   })
 
   it('should not give a refund if each person has less than the max', () => {
