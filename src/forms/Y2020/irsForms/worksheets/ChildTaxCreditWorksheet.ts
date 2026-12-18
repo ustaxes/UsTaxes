@@ -20,8 +20,8 @@ export default class ChildTaxCreditWorksheet {
     !this.qualifiesChild(d) &&
     this.year - d.dateOfBirth.getFullYear() <
       (d.qualifyingInfo.isStudent
-        ? QualifyingDependents.qualifyingDependentMaxAge
-        : QualifyingDependents.qualifyingStudentMaxAge)
+        ? QualifyingDependents.qualifyingStudentMaxAge
+        : QualifyingDependents.qualifyingDependentMaxAge)
 
   // worksheet line 1
   numberQualifyingChildren = (): number =>

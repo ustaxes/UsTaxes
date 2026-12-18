@@ -179,3 +179,78 @@ describe('Schedule 8812 with Form 2555 (2025)', () => {
     expect(withForm.schedule8812.l27()).toBe(0)
   })
 })
+
+describe('Other dependent age limits (2025)', () => {
+  const singleWithDependent = (
+    birthDate: string,
+    isStudent: boolean
+  ): F1040 => {
+    const dep: Dependent = {
+      firstName: 'Dep',
+      lastName: 'One',
+      ssid: '222222222',
+      role: PersonRole.DEPENDENT,
+      isBlind: false,
+      dateOfBirth: new Date(birthDate),
+      relationship: 'son',
+      qualifyingInfo: { numberOfMonths: 12, isStudent }
+    }
+    const w2: IncomeW2 = {
+      employer: { EIN: '111111111', employerName: 'employer' },
+      personRole: PersonRole.PRIMARY,
+      occupation: 'occupation',
+      state: 'AL',
+      income: 40000,
+      medicareIncome: 40000,
+      fedWithholding: 0,
+      ssWages: 40000,
+      ssWithholding: 2480,
+      medicareWithholding: 580,
+      stateWages: 40000,
+      stateWithholding: 0
+    }
+    return new F1040(
+      {
+        ...blankState,
+        w2s: [w2],
+        taxPayer: {
+          filingStatus: FilingStatus.S,
+          primaryPerson: {
+            address: { address: '1 Main St', city: 'city', state: 'AL' },
+            firstName: 'Test',
+            lastName: 'Payer',
+            isTaxpayerDependent: false,
+            isBlind: false,
+            ssid: '111111111',
+            role: PersonRole.PRIMARY,
+            dateOfBirth: new Date('1980-06-01')
+          },
+          dependents: [dep]
+        }
+      },
+      []
+    )
+  }
+
+  it('gives a 20-year-old student the credit for other dependents', () => {
+    const f1040 = singleWithDependent('2005-06-15', true)
+    const dep = f1040.info.taxPayer.dependents[0]
+    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(true)
+    expect(f1040._depField(20)).toBe(true)
+    expect(f1040._otherDepField(9)).toBe(true)
+    expect(f1040.schedule8812.isNeeded()).toBe(true)
+    expect(f1040.schedule8812.l6()).toBe(1)
+    expect(f1040.l19()).toBe(500)
+  })
+
+  it('does not treat a 20-year-old non-student as qualifying under the age test', () => {
+    const f1040 = singleWithDependent('2005-06-15', false)
+    const dep = f1040.info.taxPayer.dependents[0]
+    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(false)
+    expect(f1040._depField(20)).toBe(false)
+    expect(f1040._otherDepField(9)).toBe(false)
+    expect(f1040.schedule8812.isNeeded()).toBe(false)
+    expect(f1040.schedule8812.l6()).toBe(0)
+    expect(f1040.l19()).toBe(0)
+  })
+})

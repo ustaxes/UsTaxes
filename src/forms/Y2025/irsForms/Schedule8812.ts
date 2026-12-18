@@ -78,7 +78,10 @@ export default class Schedule8812 extends F1040Attachment {
   // Number of other dependents, including any qualifying children, who are not under age 18 or who do not have the required SSN. Do not include yourself, your spouse,
   // or anyone who is not a US citizen/national/resident alien,
   // or do not have the required SSN.
-  l6 = (): number => this.f1040.info.taxPayer.dependents.length - this.l4()
+  l6 = (): number =>
+    this.f1040.info.taxPayer.dependents.filter((dep) =>
+      this.f1040.qualifyingDependents.qualifiesOther(dep)
+    ).length
 
   l7 = (): number => this.l6() * 500
 
