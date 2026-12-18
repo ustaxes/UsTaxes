@@ -38,6 +38,12 @@ const propTypeIndex = {
   [PropertyType.other]: 8
 }
 
+/** Line 1b type code for a royalty column. */
+const ROYALTIES_TYPE = 6
+
+/** Line 28, columns (g)-(k), for one K-1. (g) and (i) are losses (≤ 0). */
+export type K1Columns = [g: number, h: number, i: number, j: number, k: number]
+
 export default class ScheduleE extends F1040Attachment {
   tag: FormTag = 'f1040se'
   sequenceIndex = 13
@@ -78,9 +84,30 @@ export default class ScheduleE extends F1040Attachment {
     return fill(properties.map((a) => a.rentReceived))
   }
 
+  /**
+   * The column royalties go in: the first one without a property, as on
+   * the form. Royalties aren't passive, so sharing a column with a rental
+   * would let Form 8582's limit on line 22 apply to royalty income too.
+   * With three properties there's no free column, and they share column A.
+   */
+  royaltyColumn = (): number | undefined => {
+    if (this.f1040.info.otherIncome?.royaltyIncome === undefined) return
+    const properties = this.f1040.info.realEstate.length
+    return properties < 3 ? properties : 0
+  }
+
   l4 = (): MatrixRow => {
     const royalty = this.f1040.info.otherIncome?.royaltyIncome
-    return fill(royalty !== undefined ? [royalty] : [])
+    const col = this.royaltyColumn()
+    if (royalty === undefined || col === undefined) return fill([])
+    return fill([..._.range(col).map(() => 0), royalty])
+  }
+
+  /** Line 1b type code for column i: the property's, or royalties. */
+  propertyTypeCode = (i: number): number | undefined => {
+    const p = this.propForRow(i)
+    if (p !== undefined) return propTypeIndex[PropertyType[p.propertyType]]
+    if (this.royaltyColumn() === i) return ROYALTIES_TYPE
   }
 
   getExpensesRow = (expType: PropertyExpenseTypeName): MatrixRow =>
@@ -141,26 +168,6 @@ export default class ScheduleE extends F1040Attachment {
       (x, y, z) => (x ?? 0) + (y ?? 0) - (z ?? 0)
     ) as MatrixRow
 
-  /**
-   * Passive losses Form 8582 must limit: a rental property or passive K-1
-   * with a current-year loss, or a prior-year unallowed loss entered for one.
-   */
-  hasPassiveLosses = (): boolean => {
-    const net = this.rentalNet()
-    const properties = this.f1040.info.realEstate.slice(0, 3)
-    return (
-      properties.some(
-        (p, i) => (net[i] ?? 0) < 0 || (p.priorYearUnallowedLoss ?? 0) > 0
-      ) ||
-      this.k1s().some(
-        (k1) =>
-          k1.isPassive &&
-          (k1.ordinaryBusinessIncome < 0 ||
-            (k1.priorYearUnallowedLoss ?? 0) > 0)
-      )
-    )
-  }
-
   // Deductible real estate loss from 8582, as a negative number
   l22 = (): MatrixRow =>
     this.f1040.f8582?.deductibleRealEstateLossAfterLimitation() ?? [
@@ -186,18 +193,14 @@ export default class ScheduleE extends F1040Attachment {
 
   /**
    * Passive loss allowed for each K-1, as a negative amount or zero
-   * (line 28, column (g)), from Form 8582 when it's required.
+   * (line 28, column (g)). Form 8582 exists whenever there's a passive loss;
+   * without it, there's none to allow.
    */
   passiveLossAllowed = (): number[] =>
-    this.f1040.f8582?.allowedK1Losses() ??
-    this.k1s().map((k1) =>
-      k1.isPassive ? Math.min(0, k1.ordinaryBusinessIncome) : 0
-    )
+    this.f1040.f8582?.allowedK1Losses() ?? this.k1s().map(() => 0)
 
   /** Line 28, columns (g)-(k), for the K-1 at index idx. */
-  k1Columns = (
-    idx: number
-  ): [number, number, number, number, number] | undefined => {
+  k1Columns = (idx: number): K1Columns | undefined => {
     const k1 = this.k1s().at(idx)
     if (k1 === undefined) return undefined
     const income = k1.ordinaryBusinessIncome
@@ -290,15 +293,7 @@ export default class ScheduleE extends F1040Attachment {
       ...[p0, p1, p2].map((p) =>
         p === undefined ? undefined : this.addressString(p.address)
       ),
-      p0 === undefined
-        ? undefined
-        : propTypeIndex[PropertyType[p0.propertyType]],
-      p1 === undefined
-        ? undefined
-        : propTypeIndex[PropertyType[p1.propertyType]],
-      p2 === undefined
-        ? undefined
-        : propTypeIndex[PropertyType[p2.propertyType]],
+      ...[0, 1, 2].map((i) => this.propertyTypeCode(i)),
       p0?.rentalDays,
       p0?.personalUseDays,
       p0?.qualifiedJointVenture,
@@ -451,21 +446,15 @@ export default class ScheduleE extends F1040Attachment {
       // Line 1b - property type numbers
       text(
         'topmostSubform[0].Page1[0].Table_Line1b[0].RowA[0].f1_6[0]',
-        p0 === undefined
-          ? undefined
-          : propTypeIndex[PropertyType[p0.propertyType]]
+        this.propertyTypeCode(0)
       ),
       text(
         'topmostSubform[0].Page1[0].Table_Line1b[0].RowB[0].f1_7[0]',
-        p1 === undefined
-          ? undefined
-          : propTypeIndex[PropertyType[p1.propertyType]]
+        this.propertyTypeCode(1)
       ),
       text(
         'topmostSubform[0].Page1[0].Table_Line1b[0].RowC[0].f1_8[0]',
-        p2 === undefined
-          ? undefined
-          : propTypeIndex[PropertyType[p2.propertyType]]
+        this.propertyTypeCode(2)
       ),
       // Line 2 - fair rental / personal use days + QJV checkbox
       text(

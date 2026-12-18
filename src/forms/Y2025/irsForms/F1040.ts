@@ -142,8 +142,11 @@ export default class F1040 extends F1040Base {
     this.scheduleB = new ScheduleB(this)
     this.scheduleD = new ScheduleD(this)
     this.scheduleE = new ScheduleE(this)
-    if (this.scheduleE.hasPassiveLosses()) {
-      this.f8582 = new F8582(this)
+    // F8582 caches MAGI the first time it's read, so nothing in this
+    // constructor may read AGI until every form that feeds it is set up.
+    const f8582 = new F8582(this)
+    if (f8582.hasPassiveLosses()) {
+      this.f8582 = f8582
     }
     this.scheduleEIC = new ScheduleEIC(this)
     this.scheduleSE = new ScheduleSE(this, PersonRole.PRIMARY)

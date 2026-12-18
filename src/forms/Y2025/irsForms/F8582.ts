@@ -11,8 +11,8 @@ const MAGI_LIMIT = 150000
 const MAX_SPECIAL_ALLOWANCE = 25000
 
 /**
- * Part I, Exception under Who Must File: no Form 8582 is needed for
- * rental real estate losses of $25,000 or less with MAGI of $100,000 or
+ * Instructions for Form 8582, Who Must File, Exception: no Form 8582 is
+ * needed for rental real estate losses of $25,000 or less with MAGI of $100,000 or
  * less, if those are the only passive activities and there are no prior-year
  * unallowed losses.
  */
@@ -31,20 +31,24 @@ export interface PassiveActivity {
   /** A Schedule E property column or a K-1, by index. */
   source: 'rental' | 'k1'
   index: number
-  /** Current year net income (positive) or net loss (negative). */
+  /**
+   * Current year passive net income (positive) or net loss (negative).
+   * Income that isn't passive is left out (see rentalActivities).
+   */
   net: number
-  /** Prior years' unallowed loss, as a positive amount. */
+  /** Prior years' unallowed loss, as a positive amount (column (c)). */
   priorYearUnallowedLoss: number
 }
 
-/** One activity carried through Parts IV-VIII. All amounts are positive. */
+/**
+ * One activity carried through Parts IV-VIII. The fields added here are all
+ * positive amounts; the inherited net keeps its sign.
+ */
 export interface PassiveActivityResult extends PassiveActivity {
   /** Part IV/V column (a). */
   netIncome: number
   /** Part IV/V column (b). */
   netLoss: number
-  /** Part IV/V column (c). */
-  priorLoss: number
   /** Part IV/V column (d). */
   overallGain: number
   /** Part IV/V column (e). */
@@ -58,13 +62,24 @@ export interface PassiveActivityResult extends PassiveActivity {
 }
 
 /**
- * Split total over the weights pro rata (Part VI column (b) and Part VII
- * column (b) ratios).
+ * Split total (at most the sum of the weights) over the weights pro rata
+ * (Part VI column (b) and Part VII column (b) ratios), in whole dollars.
+ * Each share is rounded down, then what was lost to rounding goes to the
+ * largest fractional parts, so the shares add up to total. No share is
+ * negative or more than its weight.
  */
 const allocate = (weights: number[], total: number): number[] => {
   const sum = _.sum(weights)
   if (sum <= 0 || total <= 0) return weights.map(() => 0)
-  return weights.map((w) => (w / sum) * total)
+  const exact = weights.map((w) => (w / sum) * total)
+  const shares = exact.map((x) => Math.floor(x))
+  let left = total - _.sum(shares)
+  _.sortBy(_.range(exact.length), (i) => shares[i] - exact[i]).forEach((i) => {
+    const extra = Math.max(0, Math.min(1, left, weights[i] - shares[i]))
+    shares[i] += extra
+    left -= extra
+  })
+  return shares
 }
 
 /**
@@ -78,8 +93,9 @@ const allocate = (weights: number[], total: number): number[] => {
  * (Part VIII, column (b)) is what carries forward to 2026.
  *
  * Married filing separately: the app doesn't ask whether the spouses lived
- * apart all year, so the special allowance in Part II is not claimed
- * (Part IV caution: rental activities go in Part V instead).
+ * apart all year, so it assumes they didn't. Their rentals go in Part V
+ * (Part IV instructions, Caution) and get no special allowance; spouses who
+ * lived apart all year would be allowed up to $12,500.
  *
  * The 2025 Form 8582 PDF is not bundled yet, so the form isn't attached to
  * the printed return; its results flow to Schedule E lines 22 and 28(g).
@@ -95,17 +111,38 @@ export default class F8582 extends F1040Attachment {
   private activeParticipationAllowed = (): boolean =>
     this.f1040.info.taxPayer.filingStatus !== FilingStatus.MFS
 
-  /** Schedule E Part I properties, one per column (A-C). */
+  /**
+   * Schedule E Part I properties, one per column (A-C). Only passive income
+   * is counted:
+   * - A dwelling the taxpayer also used as a home (Schedule E's
+   *   propertyUseTest fails) isn't a passive activity (Form 8582
+   *   instructions, Activities That Are Not Passive Activities, item 4). Its
+   *   rent is left out, and a prior-year loss entered for it goes in Part V,
+   *   because it wasn't an actively managed rental this year.
+   * - Net income from renting property to a business the taxpayer works in
+   *   (self-rental) is recharacterized as nonpassive (Recharacterization of
+   *   Passive Income; Regulations section 1.469-2(f)(6)). A net loss from
+   *   it is still passive.
+   */
   rentalActivities = (): PassiveActivity[] => {
-    const net = this.f1040.scheduleE.rentalNet()
-    return this.f1040.info.realEstate.slice(0, 3).map((p, i) => ({
-      name: p.address.address,
-      part: this.activeParticipationAllowed() ? 'IV' : 'V',
-      source: 'rental',
-      index: i,
-      net: net[i] ?? 0,
-      priorYearUnallowedLoss: Math.max(0, p.priorYearUnallowedLoss ?? 0)
-    }))
+    const scheduleE = this.f1040.scheduleE
+    const net = scheduleE.rentalNet()
+    return this.f1040.info.realEstate.slice(0, 3).map((p, i) => {
+      const usedAsHome = !scheduleE.propertyUseTest(p)
+      const propertyNet = net[i] ?? 0
+      return {
+        name: p.address.address,
+        part: this.activeParticipationAllowed() && !usedAsHome ? 'IV' : 'V',
+        source: 'rental',
+        index: i,
+        net: usedAsHome
+          ? 0
+          : p.propertyType === 'selfRental'
+            ? Math.min(0, propertyNet)
+            : propertyNet,
+        priorYearUnallowedLoss: Math.max(0, p.priorYearUnallowedLoss ?? 0)
+      }
+    })
   }
 
   /** Passive K-1s from Schedule E's K-1 list. */
@@ -159,7 +196,10 @@ export default class F8582 extends F1040Attachment {
 
   l3 = (): number => this.l1d() + this.l2d()
 
-  /** Part II is used when lines 3 and 1d are both losses. */
+  /**
+   * Part II is used when lines 3 and 1d are both losses, unless married
+   * filing separately (see the class comment).
+   */
   private partIIAppliesTo = (l1d: number, l3: number): boolean =>
     l3 < 0 && l1d < 0 && this.activeParticipationAllowed()
 
@@ -219,8 +259,9 @@ export default class F8582 extends F1040Attachment {
   magi = (): number => {
     // MAGI refigures AGI from scratch, and Schedule E reads this form many
     // times while the return is figured, so figure MAGI once. The return
-    // doesn't change once built: AGI is first needed at the end of the
-    // Form 1040 constructor, after every form that feeds it is set up.
+    // doesn't change once built. This relies on nothing reading AGI before
+    // the Form 1040 constructor has set up every form that feeds it (see
+    // the note there).
     if (this.magiValue !== undefined) return this.magiValue
     const wasComputingMagi = this.computingMagi
     this.computingMagi = true
@@ -246,13 +287,11 @@ export default class F8582 extends F1040Attachment {
     const base = acts.map((a) => {
       const netIncome = Math.max(0, a.net)
       const netLoss = Math.max(0, -a.net)
-      const priorLoss = a.priorYearUnallowedLoss
-      const overall = netIncome - netLoss - priorLoss
+      const overall = netIncome - netLoss - a.priorYearUnallowedLoss
       return {
         ...a,
         netIncome,
         netLoss,
-        priorLoss,
         overallGain: Math.max(0, overall),
         overallLoss: Math.max(0, -overall)
       }
@@ -260,7 +299,6 @@ export default class F8582 extends F1040Attachment {
 
     const l1d = this.combined(acts, 'IV')
     const l3 = l1d + this.combined(acts, 'V')
-    // Line 3 zero or more: all losses are allowed, including prior years'.
     const l9 = this.specialAllowance(l1d, l3)
 
     // Part VI: the special allowance is shared by Part IV overall losses.
@@ -269,7 +307,9 @@ export default class F8582 extends F1040Attachment {
       l9
     )
     // Part VII: what's left of the overall losses shares the unallowed
-    // amount, line 3 (as a positive amount) minus line 9.
+    // amount, line 3 (as a positive amount) minus line 9. If line 3 is zero
+    // or more, nothing is unallowed, so all losses are allowed, including
+    // prior years'.
     const unallowedLoss = allocate(
       base.map((r, i) => r.overallLoss - specialAllowance[i]),
       Math.max(0, -l3 - l9)
@@ -281,7 +321,7 @@ export default class F8582 extends F1040Attachment {
       ...r,
       specialAllowance: specialAllowance[i],
       unallowedLoss: unallowedLoss[i],
-      allowedLoss: r.netLoss + r.priorLoss - unallowedLoss[i]
+      allowedLoss: r.netLoss + r.priorYearUnallowedLoss - unallowedLoss[i]
     }))
   }
 
@@ -329,9 +369,14 @@ export default class F8582 extends F1040Attachment {
     )
   }
 
-  isNeeded = (): boolean =>
-    this.activities().some((a) => a.net < 0 || a.priorYearUnallowedLoss > 0) &&
-    !this.meetsException()
+  /**
+   * Whether there's a passive loss to limit: an activity with a current-year
+   * loss or a prior-year unallowed loss. Form 1040 keeps this form only then.
+   */
+  hasPassiveLosses = (): boolean =>
+    this.activities().some((a) => a.net < 0 || a.priorYearUnallowedLoss > 0)
+
+  isNeeded = (): boolean => this.hasPassiveLosses() && !this.meetsException()
 
   // The 2025 Form 8582 PDF isn't in public/forms/Y2025/irs yet.
   fields = (): Field[] => []

@@ -495,8 +495,8 @@ export interface Property {
   otherExpenseType?: string
   /**
    * Prior years' unallowed passive loss for this property, as a positive
-   * amount (prior-year Form 8582, Part VII, column (c)). Form 8582, Part IV,
-   * column (c).
+   * amount (prior-year Form 8582, Part VII, column (c)). Form 8582, Part IV
+   * (Part V if married filing separately), column (c).
    */
   priorYearUnallowedLoss?: number
 }

@@ -5,7 +5,7 @@ import type {
   Property,
   ScheduleK1Form1065
 } from 'ustaxes/core/data'
-import { FilingStatus, PersonRole } from 'ustaxes/core/data'
+import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import F1040 from '../irsForms/F1040'
 import { testKit, commonTests } from '.'
@@ -298,6 +298,151 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
     expect(f8582?.partIIApplies()).toBe(false)
     expect(f1040.scheduleE.l22()).toEqual([undefined, undefined, undefined])
     expect(f1040.l11b()).toBe(60000)
+  })
+
+  it('adds the deductible part of SE tax back to MAGI', () => {
+    // AGI before the rental loss is $120,000 less half the SE tax.
+    const f1040 = makeReturn(
+      70000,
+      [rental('A', 0, 30000)],
+      [{ ...k1('Active', 50000, false), selfEmploymentEarningsA: 50000 }]
+    )
+    const f8582 = f1040.f8582
+    expect(f1040.scheduleSE.l13()).toBeGreaterThan(0)
+    expect(f8582?.l6()).toBe(120000)
+    expect(f8582?.l9()).toBe(15000)
+  })
+
+  it('leaves taxable social security out of MAGI', () => {
+    const f1040 = makeReturn(110000, [rental('A', 0, 30000)], [], {
+      f1099s: [
+        {
+          payer: 'SSA',
+          type: Income1099Type.SSA,
+          form: { netBenefits: 30000, federalIncomeTaxWithheld: 0 },
+          personRole: PersonRole.PRIMARY
+        }
+      ]
+    })
+    const f8582 = f1040.f8582
+    expect(f1040.l6b()).toBe(25500)
+    expect(f8582?.l6()).toBe(110000)
+    expect(f8582?.l9()).toBe(20000)
+  })
+
+  it('adds the student loan interest deduction back to MAGI', () => {
+    const f1040 = makeReturn(70000, [rental('A', 0, 10000)], [], {
+      f1098es: [{ lender: 'Lender', interest: 2500 }]
+    })
+    const f8582 = f1040.f8582
+    expect(f8582?.l6()).toBe(70000)
+    expect(f8582?.l9()).toBe(10000)
+    expect(f1040.l11b()).toBe(70000 - 2500 - 10000)
+  })
+
+  it('limits a prior-year loss on a rental with income when line 3 is a loss', () => {
+    // Part VI: 25,000 x 4,000 / 34,000 and 25,000 x 30,000 / 34,000.
+    // Part VII: the remaining 1,059 and 7,941 are unallowed.
+    const f1040 = makeReturn(60000, [
+      rental('A', 10000, 4000, 10000),
+      rental('B', 0, 30000)
+    ])
+    const f8582 = f1040.f8582
+    expect(f8582?.l1d()).toBe(-34000)
+    expect(f8582?.l9()).toBe(25000)
+    const results = f8582?.results() ?? []
+    expect(results.map((r) => r.specialAllowance)).toEqual([2941, 22059])
+    expect(results.map((r) => r.unallowedLoss)).toEqual([1059, 7941])
+    expect(f1040.scheduleE.l22()).toEqual([-8941, -22059, undefined])
+    expect(f1040.scheduleE.l24()).toBe(6000)
+    expect(f1040.scheduleE.l26()).toBe(-25000)
+  })
+
+  it('allocates in whole dollars that add up to line 9', () => {
+    const f1040 = makeReturn(60000, [
+      rental('A', 0, 10000),
+      rental('B', 0, 10000),
+      rental('C', 0, 10000)
+    ])
+    const f8582 = f1040.f8582
+    expect(f8582?.l9()).toBe(25000)
+    expect(f1040.scheduleE.l22()).toEqual([-8334, -8333, -8333])
+    expect(f1040.scheduleE.l25()).toBe(-25000)
+    expect(f8582?.unallowedLossCarryforward().map((c) => c.amount)).toEqual([
+      1666, 1667, 1667
+    ])
+  })
+
+  it('never allocates an activity more than its own loss', () => {
+    // A fast-check counterexample: cent-sized losses with no allowance.
+    const f1040 = makeReturn(200000, [
+      rental('A', 0, 0.01),
+      rental('B', 0, 0.01)
+    ])
+    const results = f1040.f8582?.results() ?? []
+    expect(results.map((r) => r.unallowedLoss)).toEqual([0.01, 0.01])
+    expect(results.map((r) => r.allowedLoss)).toEqual([0, 0])
+  })
+
+  it('lets passive income offset a rental loss when married filing separately', () => {
+    const f1040 = makeReturn(
+      60000,
+      [rental('A', 0, 5000)],
+      [k1('LP', 3000)],
+      {},
+      FilingStatus.MFS
+    )
+    expect(f1040.f8582?.partIIApplies()).toBe(false)
+    expect(f1040.scheduleE.l22()).toEqual([-3000, undefined, undefined])
+    expect(f1040.l11b()).toBe(60000)
+  })
+
+  it('does not count self-rental income as passive income', () => {
+    const f1040 = makeReturn(
+      300000,
+      [{ ...rental('Shop', 40000, 10000), propertyType: 'selfRental' }],
+      [k1('LP', -30000)]
+    )
+    const f8582 = f1040.f8582
+    expect(f8582?.l1a()).toBe(0)
+    expect(f1040.scheduleE.l26()).toBe(30000)
+    expect(f1040.scheduleE.l29bg()).toBe(0)
+    expect(f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'LP', amount: 30000 }
+    ])
+  })
+
+  it('limits a self-rental loss like any other rental loss', () => {
+    const f1040 = makeReturn(60000, [
+      { ...rental('Shop', 0, 10000), propertyType: 'selfRental' }
+    ])
+    expect(f1040.f8582?.l9()).toBe(10000)
+    expect(f1040.scheduleE.l22()).toEqual([-10000, undefined, undefined])
+  })
+
+  it('does not count rent from a home used personally as passive income', () => {
+    const home: Property = {
+      ...rental('Cabin', 20000, 5000),
+      propertyType: 'vacation',
+      rentalDays: 100,
+      personalUseDays: 60
+    }
+    const f1040 = makeReturn(300000, [home], [k1('LP', -20000)])
+    expect(f1040.f8582?.l1a()).toBe(0)
+    expect(f1040.f8582?.l2a()).toBe(0)
+    expect(f1040.scheduleE.l29bg()).toBe(0)
+  })
+
+  it('keeps royalties out of a rental column limited by Form 8582', () => {
+    const f1040 = makeReturn(50000, [rental('A', 10000, 20000)], [], {
+      otherIncome: { royaltyIncome: 15000 }
+    })
+    const scheduleE = f1040.scheduleE
+    expect(scheduleE.l4()).toEqual([undefined, 15000, undefined])
+    expect(scheduleE.propertyTypeCode(1)).toBe(6)
+    expect(scheduleE.l21()).toEqual([-10000, 15000, 0])
+    expect(scheduleE.l22()).toEqual([-10000, undefined, undefined])
+    expect(scheduleE.l26()).toBe(5000)
   })
 
   it('never allows more than line 11 or less than zero', async () => {
