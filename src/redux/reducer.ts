@@ -415,6 +415,12 @@ const formReducer = (
         credits: newCredits
       }
     }
+    case ActionName.SET_RESIDENTIAL_ENERGY: {
+      return {
+        ...newState,
+        residentialEnergy: action.formData
+      }
+    }
 
     default: {
       return newState
