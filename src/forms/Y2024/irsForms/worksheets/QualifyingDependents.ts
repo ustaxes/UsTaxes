@@ -15,6 +15,9 @@ export default class QualifyingDependents {
     this.f1040 = f1040
   }
 
+  /** Age at the end of the tax year, from the year of birth. */
+  ageAtYearEnd = (birthYear: number): number => this.year - birthYear
+
   qualifiesChild = (d: Dependent): boolean =>
     this.year - d.dateOfBirth.getFullYear() <
     federal.QualifyingDependents.childMaxAge

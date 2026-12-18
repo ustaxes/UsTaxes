@@ -7,6 +7,7 @@ import type { IncomeW2, Information } from 'ustaxes/core/data'
 import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import W2JobInfo from 'ustaxes/components/income/W2JobInfo'
+import TaxesStateMethods from 'ustaxes/redux/TaxesState'
 import userEvent from '@testing-library/user-event'
 
 jest.mock('redux-persist', () => {
@@ -160,8 +161,8 @@ describe('W2JobInfo', () => {
       clickButton('Save')
 
       await waitFor(() => {
-        expect(errors.inputRequired()).toHaveLength(11)
-        expect(errors.selectionRequired()).toHaveLength(2)
+        expect(errors.inputRequired()).toHaveLength(9)
+        expect(errors.selectionRequired()).toHaveLength(1)
       })
     })
 
@@ -228,6 +229,64 @@ describe('W2JobInfo', () => {
     await waitFor(() => {
       expect(screen.getByText('test employer')).toBeInTheDocument()
       expect(screen.getByText('$123,456')).toBeInTheDocument()
+    })
+  })
+
+  describe('state boxes 15-17', () => {
+    const fillFederalBoxes = (
+      changeByLabelText: (labelText: string | RegExp, input: string) => void,
+      selectOption: (labelText: string | RegExp, input: string) => void
+    ) => {
+      changeByLabelText('Employer name', 'no state tax employer')
+      changeByLabelText(/Employer's Identification Number/, '111111111')
+      changeByLabelText('Occupation', 'test occupation')
+      changeByLabelText(/Wages, tips, other compensation/, '50000')
+      changeByLabelText(/Federal income tax withheld/, '3333')
+      changeByLabelText(/Social security wages/, '50000')
+      changeByLabelText(/Social security tax withheld/, '3100')
+      changeByLabelText(/Medicare Income/, '50000')
+      changeByLabelText(/Medicare tax withheld/, '725')
+      selectOption('Employee', 'PRIMARY')
+    }
+
+    it('saves a W-2 with the state boxes left blank', async () => {
+      const { store, changeByLabelText, selectOption, clickButton } =
+        setup(testInfo)
+
+      clickButton('Add')
+      fillFederalBoxes(changeByLabelText, selectOption)
+      clickButton('Save')
+
+      await waitFor(() => {
+        expect(screen.getByText('no state tax employer')).toBeInTheDocument()
+      })
+      expect(errors.all()).toHaveLength(0)
+
+      const saved = new TaxesStateMethods(store.getState())
+        .info()
+        .w2s.find((w2) => w2.employer?.employerName === 'no state tax employer')
+      expect(saved).toBeDefined()
+      expect(saved?.income).toEqual(50000)
+      expect(saved?.state).toBeUndefined()
+      expect(saved?.stateWages).toBeUndefined()
+      expect(saved?.stateWithholding).toBeUndefined()
+    })
+
+    it('requires a state when state income tax is entered', async () => {
+      const { store, changeByLabelText, selectOption, clickButton } =
+        setup(testInfo)
+
+      clickButton('Add')
+      fillFederalBoxes(changeByLabelText, selectOption)
+      changeByLabelText(/State income tax/, '500')
+      clickButton('Save')
+
+      await waitFor(() => {
+        expect(errors.selectionRequired()).toHaveLength(1)
+      })
+      expect(new TaxesStateMethods(store.getState()).info().w2s).toHaveLength(
+        testInfo.w2s.length
+      )
     })
   })
 

@@ -11,7 +11,7 @@ export default class ScheduleR extends F1040Attachment {
 
   /**
    * Line 22: Credit for the elderly or the disabled.
-   * Flows to Schedule 3 line 6b.
+   * Flows to Schedule 3 line 6d.
    */
   l22 = (): number | undefined =>
     this.f1040.info.otherIncome?.elderlyOrDisabledCredit

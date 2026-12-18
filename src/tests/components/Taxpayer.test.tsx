@@ -1,6 +1,8 @@
-import { waitFor } from '@testing-library/react'
+import { waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import TaxPayer from 'ustaxes/components/TaxPayer'
 import type { Information } from 'ustaxes/core/data'
+import { PersonRole } from 'ustaxes/core/data'
 import type { YearsTaxesState } from 'ustaxes/redux'
 import { blankYearTaxesState } from 'ustaxes/redux'
 import { blankState } from 'ustaxes/redux/reducer'
@@ -106,5 +108,63 @@ describe('Taxpayer', () => {
     await tests.checkboxForeignCountryFields(page)
 
     page.cleanup()
+  })
+
+  it('should stay unchecked after a foreign address is unchecked and saved', async () => {
+    const information: Information = {
+      ...blankState,
+      taxPayer: {
+        contactPhoneNumber: '2025550123',
+        contactEmail: 'payer@example.com',
+        primaryPerson: {
+          address: {
+            address: '0001 Test Address',
+            aptNo: '',
+            city: 'Anchorage',
+            state: 'AK',
+            zip: '99501'
+          },
+          firstName: 'payer-first-name',
+          lastName: 'payer-last-name',
+          isTaxpayerDependent: false,
+          role: PersonRole.PRIMARY,
+          ssid: '111111111',
+          dateOfBirth: new Date('01/01/1970'),
+          isBlind: false
+        },
+        dependents: []
+      },
+      stateResidencies: [{ state: 'AK' }]
+    }
+    const savedAddress = (page: TaxPayerTestPage) =>
+      page.store.getState().Y2020.taxPayer.primaryPerson?.address
+
+    const page = taxpayerComponent(information)
+    page.taxPayer.setIsForeignCountry(true)
+    const form = within(page.rendered().container)
+    userEvent.type(await form.findByLabelText(/^Province/), 'Ontario')
+    userEvent.type(form.getByLabelText(/^Postal Code/), 'K1A 0B1')
+    userEvent.selectOptions(form.getByLabelText(/^Country/), 'Canada')
+    page.pager.save()
+    await waitFor(() =>
+      expect(savedAddress(page)?.foreignCountry).toEqual('Canada')
+    )
+    page.cleanup()
+
+    const reloaded = new TaxPayerTestPage(page.store.getState())
+    expect(reloaded.taxPayer.g.foreignCountryBox().checked).toBe(true)
+    reloaded.taxPayer.setIsForeignCountry(false)
+    reloaded.pager.save()
+    await waitFor(() =>
+      expect(savedAddress(reloaded)?.foreignCountry).toBeUndefined()
+    )
+    expect(savedAddress(reloaded)).toMatchObject({ state: 'AK', zip: '99501' })
+    expect(savedAddress(reloaded)?.province).toBeUndefined()
+    expect(savedAddress(reloaded)?.postalCode).toBeUndefined()
+    reloaded.cleanup()
+
+    const reloadedAgain = new TaxPayerTestPage(reloaded.store.getState())
+    expect(reloadedAgain.taxPayer.g.foreignCountryBox().checked).toBe(false)
+    reloadedAgain.cleanup()
   })
 })
