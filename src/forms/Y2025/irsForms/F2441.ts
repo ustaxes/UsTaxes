@@ -29,7 +29,10 @@ const CREDIT_RATE_TABLE: [number, number][] = [
   [43001, 0.2]
 ]
 
-/** Maximum allowable expense per qualifying person for the credit. */
+/**
+ * Line 3 / line 27 dollar limit for one qualifying person; doubled for two
+ * or more.
+ */
 const EXPENSE_CAP_PER_PERSON = 3000
 
 /** Maximum excludable employer-provided dependent care benefits. */
@@ -41,6 +44,9 @@ const EMPLOYER_BENEFIT_EXCLUSION = 5000
  * Produces two outputs:
  * - `taxableBenefits()`: employer-provided care includible in income (→ F1040 line 1e)
  * - `credit()`: nonrefundable care credit (→ Schedule 3 line 2)
+ *
+ * `excludedBenefits()` (line 25) and `l3()` are public so tests can check
+ * intermediate lines; no other form reads them.
  */
 export default class F2441 extends F1040Attachment {
   tag: FormTag = 'f2441'
@@ -59,6 +65,12 @@ export default class F2441 extends F1040Attachment {
       (sum, w2) => sum + (w2.box10DependentCare ?? 0),
       0
     )
+
+  /** Dependent care benefits on one person's W-2s. */
+  private benefitsOf = (role: PersonRole): number =>
+    this.f1040.info.w2s
+      .filter((w2) => w2.personRole === role)
+      .reduce((sum, w2) => sum + (w2.box10DependentCare ?? 0), 0)
 
   /** Earned income of the primary taxpayer. */
   private primaryEarnedIncome = (): number =>
@@ -88,33 +100,104 @@ export default class F2441 extends F1040Attachment {
   }
 
   /**
-   * Maximum excludable employer-provided care benefits (Part III).
-   * Capped at $5,000 ($2,500 MFS), also cannot exceed the lesser of
-   * earned incomes or the benefit exclusion limit.
+   * Part III lines 18 and 19: the smaller of the taxpayer's and (if MFJ) the
+   * spouse's earned income. Dependent care benefits are left out here.
    */
-  private maxExclusion = (): number => {
-    const fs = this.f1040.info.taxPayer.filingStatus
-    const cap =
-      fs === FilingStatus.MFS
-        ? EMPLOYER_BENEFIT_EXCLUSION / 2
-        : EMPLOYER_BENEFIT_EXCLUSION
+  private earnedIncomeLimit = (): number => {
     const primary = this.primaryEarnedIncome()
     const spouse = this.spouseEarnedIncome()
-    const earnedIncomeLimit =
-      spouse !== undefined ? Math.min(primary, spouse) : primary
-    return Math.min(cap, earnedIncomeLimit)
+    return spouse !== undefined ? Math.min(primary, spouse) : primary
   }
 
   /**
-   * Line 26: taxable employer-provided dependent care benefits.
-   * = employer benefits received − allowed exclusion.
-   * Flows to F1040 line 1e as additional income.
+   * Part II lines 4 and 5: the smaller of the taxpayer's and (if MFJ) the
+   * spouse's earned income. Unlike lines 18 and 19, this starts from Form
+   * 1040 line 1z, so it includes taxable benefits (line 26, on line 1e).
+   * Line 26 is one joint amount, so under MFJ it's split between spouses
+   * in proportion to the benefits on each one's W-2s.
+   */
+  private creditEarnedIncomeLimit = (): number => {
+    const taxable = this.taxableBenefits() ?? 0
+    const primary = this.primaryEarnedIncome()
+    const spouse = this.spouseEarnedIncome()
+    if (spouse === undefined) return primary + taxable
+    const share = (role: PersonRole): number =>
+      taxable === 0
+        ? 0
+        : (taxable * this.benefitsOf(role)) / this.employerBenefits()
+    return Math.min(
+      primary + share(PersonRole.PRIMARY),
+      spouse + share(PersonRole.SPOUSE)
+    )
+  }
+
+  /**
+   * Part III line 15: benefits received (line 12) less amounts forfeited or
+   * carried forward to 2026 (line 14). W-2 box 10 may include forfeited
+   * amounts and there's no input for line 14, so benefits above the
+   * qualified expenses (line 16) are treated as forfeited. The grace-period
+   * carryover (line 13) isn't supported.
+   *
+   * If the dependent care expenses section is missing entirely, line 16 is
+   * unknown, so the benefits are assumed to have been spent on qualified
+   * care and line 15 is the full box 10 total. If expenses were entered as
+   * $0, line 15 is $0.
+   */
+  private l15 = (): number =>
+    Math.min(this.employerBenefits(), this.dce?.totalExpenses ?? Infinity)
+
+  /**
+   * Part III line 25: excluded benefits — the smaller of line 20 (lines 15
+   * and 16 and earned income) or line 21 ($5,000, or $2,500 MFS). Line 22
+   * (benefits from a sole proprietorship or partnership) isn't supported,
+   * so it's 0, line 24 is 0, and line 25 is the whole exclusion.
+   *
+   * MFS is simplified: line 19 uses the filer's own earned income, which
+   * the instructions only allow for filers considered unmarried, and there's
+   * no input for that.
+   */
+  excludedBenefits = (): number => {
+    const fs = this.f1040.info.taxPayer.filingStatus
+    const l21 =
+      fs === FilingStatus.MFS
+        ? EMPLOYER_BENEFIT_EXCLUSION / 2
+        : EMPLOYER_BENEFIT_EXCLUSION
+    const l20 = Math.min(this.l15(), this.earnedIncomeLimit())
+    return Math.max(0, Math.min(l20, l21))
+  }
+
+  /**
+   * Line 26: taxable employer-provided dependent care benefits
+   * (line 23 − line 25, where line 23 is line 15 because line 22 is 0).
+   * Flows to F1040 line 1e.
    */
   taxableBenefits = (): number | undefined => {
-    const benefits = this.employerBenefits()
-    if (benefits <= 0) return undefined
-    const taxable = Math.max(0, benefits - this.maxExclusion())
+    const taxable = Math.max(0, this.l15() - this.excludedBenefits())
     return taxable > 0 ? taxable : undefined
+  }
+
+  /**
+   * Line 3: qualified expenses for the credit. Without dependent care
+   * benefits, the expenses up to $3,000 ($6,000 for two or more people).
+   * With benefits, line 31 of Part III: the smaller of the dollar limit less
+   * excluded benefits (line 29) or the expenses not paid with excluded
+   * benefits (line 30).
+   */
+  l3 = (): number => {
+    if (this.dce === undefined) return 0
+    const { qualifyingPersonCount, totalExpenses } = this.dce
+    const l27 =
+      qualifyingPersonCount >= 2
+        ? EXPENSE_CAP_PER_PERSON * 2
+        : EXPENSE_CAP_PER_PERSON
+    if (this.employerBenefits() <= 0) {
+      return Math.min(totalExpenses, l27)
+    }
+    const l28 = this.excludedBenefits()
+    const l29 = l27 - l28
+    if (l29 <= 0) return 0
+    const l30 = Math.max(0, totalExpenses - l28)
+    return Math.min(l29, l30)
   }
 
   /**
@@ -123,23 +206,12 @@ export default class F2441 extends F1040Attachment {
    */
   credit = (): number | undefined => {
     if (!this.isNeeded()) return undefined
-    if (this.dce === undefined) return undefined
-    const { qualifyingPersonCount, totalExpenses } = this.dce
-    const expenseCap =
-      qualifyingPersonCount >= 2
-        ? EXPENSE_CAP_PER_PERSON * 2
-        : EXPENSE_CAP_PER_PERSON
 
-    const exclusion = Math.min(this.employerBenefits(), this.maxExclusion())
-    const adjustedExpenses = Math.max(0, totalExpenses - exclusion)
-    const cappedExpenses = Math.min(adjustedExpenses, expenseCap)
-
-    const primary = this.primaryEarnedIncome()
-    const spouse = this.spouseEarnedIncome()
-    const earnedIncomeLimit =
-      spouse !== undefined ? Math.min(primary, spouse) : primary
-
-    const qualifyingExpenses = Math.min(cappedExpenses, earnedIncomeLimit)
+    // Line 6: smallest of line 3 and the earned income lines 4 and 5.
+    const qualifyingExpenses = Math.min(
+      this.l3(),
+      this.creditEarnedIncomeLimit()
+    )
     if (qualifyingExpenses <= 0) return undefined
 
     const agi = this.f1040.l11b()
