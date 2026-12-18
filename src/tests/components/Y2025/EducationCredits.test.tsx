@@ -124,7 +124,7 @@ describe('EducationCredits', () => {
     change('Student', '111223333')
     change("Filer's (institution's) name", 'State University')
     change("Filer's employer identification number", '123456789')
-    change(/Payments received for qualified tuition/, '5000')
+    change(/Payments received for tuition/, '5000')
     change(/Scholarships or grants/, '1000')
   }
 
@@ -141,18 +141,18 @@ describe('EducationCredits', () => {
   it('asks lines 24-26 only while the answers allow the AOTC', async () => {
     const { change, click } = setup(adult)
     click('Add')
-    expect(screen.queryByLabelText(/enrolled at least half-time/)).toBeNull()
-    change(/claimed for this student for any 4 tax years/, 'no')
+    expect(screen.queryByLabelText(/Enrolled at least half-time/)).toBeNull()
+    change(/Claimed for 4 earlier tax years/, 'no')
     await waitFor(() =>
-      expect(screen.getByLabelText(/enrolled at least half-time/))
+      expect(screen.getByLabelText(/Enrolled at least half-time/))
     )
-    change(/enrolled at least half-time/, 'yes')
-    change(/complete the first 4 years/, 'no')
-    await waitFor(() => expect(screen.getByLabelText(/felony/)))
-    change(/claimed for this student for any 4 tax years/, 'yes')
+    change(/Enrolled at least half-time/, 'yes')
+    change(/Finished first 4 years/, 'no')
+    await waitFor(() => expect(screen.getByLabelText(/Felony drug conviction/)))
+    change(/Claimed for 4 earlier tax years/, 'yes')
     await waitFor(() => {
-      expect(screen.queryByLabelText(/enrolled at least half-time/)).toBeNull()
-      expect(screen.queryByLabelText(/felony/)).toBeNull()
+      expect(screen.queryByLabelText(/Enrolled at least half-time/)).toBeNull()
+      expect(screen.queryByLabelText(/Felony drug conviction/)).toBeNull()
     })
   })
 
@@ -160,13 +160,13 @@ describe('EducationCredits', () => {
     const { change, click, saved } = setup(adult)
     click('Add')
     fillStudent(change)
-    change(/claimed for this student for any 4 tax years/, 'no')
-    await waitFor(() => screen.getByLabelText(/enrolled at least half-time/))
-    change(/enrolled at least half-time/, 'yes')
-    await waitFor(() => screen.getByLabelText(/complete the first 4 years/))
-    change(/complete the first 4 years/, 'no')
-    await waitFor(() => screen.getByLabelText(/felony/))
-    change(/felony/, 'no')
+    change(/Claimed for 4 earlier tax years/, 'no')
+    await waitFor(() => screen.getByLabelText(/Enrolled at least half-time/))
+    change(/Enrolled at least half-time/, 'yes')
+    await waitFor(() => screen.getByLabelText(/Finished first 4 years/))
+    change(/Finished first 4 years/, 'no')
+    await waitFor(() => screen.getByLabelText(/Felony drug conviction/))
+    change(/Felony drug conviction/, 'no')
     click('Save')
 
     await waitFor(() => {
@@ -216,9 +216,9 @@ describe('EducationCredits', () => {
     )
     expect(onAdvance).not.toHaveBeenCalled()
 
-    change(/full-time student/, 'yes')
-    change(/earned income less than one-half/, 'yes')
-    change(/parents alive/, 'no')
+    change(/Full-time student in 2025/, 'yes')
+    change(/Earned income under half/, 'yes')
+    change(/parent alive/, 'no')
     click('Save and Continue')
     await waitFor(() => expect(onAdvance).toHaveBeenCalled())
     expect(saved().educationCreditQuestions).toEqual({
@@ -252,11 +252,11 @@ describe('EducationCredits', () => {
     await waitFor(() =>
       expect(
         screen.getAllByLabelText<HTMLInputElement>(
-          /Payments received for qualified tuition/
+          /Payments received for tuition/
         )[0].value
       ).toBe('3,000')
     )
-    change(/Payments received for qualified tuition/, '3500')
+    change(/Payments received for tuition/, '3500')
     click('Save')
     await waitFor(() =>
       expect(saved().educationExpenses?.[1].f1098ts?.[0].paymentsReceived).toBe(
@@ -315,8 +315,8 @@ describe('EducationCredits', () => {
     const { change, click, saved } = setup(adult)
     click('Add')
     fillStudent(change)
-    change(/claimed for this student for any 4 tax years/, 'yes')
-    change(/Payments received for qualified tuition/, '2000', 1)
+    change(/Claimed for 4 earlier tax years/, 'yes')
+    change(/Payments received for tuition/, '2000', 1)
     click('Save')
     await waitFor(() =>
       expect(screen.getAllByText('Input is required')).toHaveLength(2)

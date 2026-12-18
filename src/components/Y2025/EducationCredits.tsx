@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { Helmet } from 'react-helmet'
 import type { FieldValues, Path } from 'react-hook-form'
 import { FormProvider, useForm, useFormContext } from 'react-hook-form'
-import { Box, Grid } from '@material-ui/core'
+import { Box, Grid, Typography } from '@material-ui/core'
 import { Alert } from '@material-ui/lab'
 import SchoolIcon from '@material-ui/icons/School'
 import type { TaxesState } from 'ustaxes/redux'
@@ -209,21 +209,34 @@ const yesNoOptions: [string, YesNo][] = [
   ['No', 'no']
 ]
 
+/**
+ * A Yes/No question. The full question is shown as text above the dropdown,
+ * whose short label must fit on one line: a filled field's label that wraps
+ * overlaps the value.
+ */
 const YesNoQuestion = <A extends FieldValues>({
   name,
+  question,
   label
 }: {
   name: Path<A>
+  question: string
   label: string
 }): ReactElement => (
-  <GenericLabeledDropdown<[string, YesNo], A>
-    name={name}
-    label={label}
-    dropDownData={yesNoOptions}
-    valueMapping={([, v]) => v}
-    keyMapping={([, v]) => v}
-    textMapping={([t]) => t}
-  />
+  <>
+    <Grid item xs={12}>
+      <Typography variant="body2">{question}</Typography>
+    </Grid>
+    <GenericLabeledDropdown<[string, YesNo], A>
+      name={name}
+      label={label}
+      dropDownData={yesNoOptions}
+      valueMapping={([, v]) => v}
+      keyMapping={([, v]) => v}
+      textMapping={([t]) => t}
+      sizes={{ xs: 12, sm: 6 }}
+    />
+  </>
 )
 
 const InstitutionFields = ({
@@ -253,10 +266,7 @@ const InstitutionFields = ({
       required={false}
     />
     <LabeledInput<EducationExpensesUserInput>
-      label={boxLabel(
-        '1',
-        'Payments received for qualified tuition and related expenses'
-      )}
+      label={boxLabel('1', 'Payments received for tuition')}
       name={`${prefix}.paymentsReceived`}
       patternConfig={Patterns.currency}
       required={false}
@@ -360,24 +370,28 @@ const AotcQuestions = (): ReactElement => {
     <>
       <YesNoQuestion<EducationExpensesUserInput>
         name="aotcClaimedFourPriorYears"
-        label="Has the American opportunity credit (or Hope credit) been claimed for this student for any 4 tax years before 2025?"
+        question="Has the American opportunity credit (or Hope credit) been claimed for this student for any 4 tax years before 2025?"
+        label="Claimed for 4 earlier tax years?"
       />
       {l23 === 'no' && (
         <YesNoQuestion<EducationExpensesUserInput>
           name="enrolledAtLeastHalfTime"
-          label="Was the student enrolled at least half-time for at least one academic period that began in 2025 (or January-March 2026, if paid in 2025) in a program leading to a degree, certificate or other credential?"
+          question="Was the student enrolled at least half-time for at least one academic period that began in 2025 (or January-March 2026, if paid in 2025) in a program leading to a degree, certificate or other credential?"
+          label="Enrolled at least half-time?"
         />
       )}
       {l23 === 'no' && l24 === 'yes' && (
         <YesNoQuestion<EducationExpensesUserInput>
           name="completedFirstFourYears"
-          label="Did the student complete the first 4 years of postsecondary education before 2025?"
+          question="Did the student complete the first 4 years of postsecondary education before 2025?"
+          label="Finished first 4 years before 2025?"
         />
       )}
       {l23 === 'no' && l24 === 'yes' && l25 === 'no' && (
         <YesNoQuestion<EducationExpensesUserInput>
           name="felonyDrugConviction"
-          label="Was the student convicted, before the end of 2025, of a felony for possession or distribution of a controlled substance?"
+          question="Was the student convicted, before the end of 2025, of a felony for possession or distribution of a controlled substance?"
+          label="Felony drug conviction?"
         />
       )}
     </>
@@ -411,12 +425,23 @@ const filerQuestionsFor = (info: Information): (keyof QuestionsUserInput)[] => {
   return ['fullTimeStudent', 'earnedIncomeLessThanHalfSupport', 'parentAlive']
 }
 
-const filerQuestionLabels: { [K in keyof QuestionsUserInput]: string } = {
-  fullTimeStudent:
-    'Were you a full-time student during any part of 5 calendar months of 2025?',
-  earnedIncomeLessThanHalfSupport:
-    'Was your earned income less than one-half of your support for 2025?',
-  parentAlive: 'Was at least one of your parents alive at the end of 2025?'
+const filerQuestionText: {
+  [K in keyof QuestionsUserInput]: { question: string; label: string }
+} = {
+  fullTimeStudent: {
+    question:
+      'Were you a full-time student during any part of 5 calendar months of 2025?',
+    label: 'Full-time student in 2025?'
+  },
+  earnedIncomeLessThanHalfSupport: {
+    question:
+      'Was your earned income less than one-half of your support for 2025?',
+    label: 'Earned income under half of support?'
+  },
+  parentAlive: {
+    question: 'Was at least one of your parents alive at the end of 2025?',
+    label: 'A parent alive at the end of 2025?'
+  }
 }
 
 export default function EducationCredits(): ReactElement {
@@ -513,25 +538,31 @@ export default function EducationCredits(): ReactElement {
       <h3>Expenses and tax-free assistance</h3>
       <p>
         Use the amounts actually paid in 2025, which can differ from the 1098-T.
-        Leave a field blank to use the 1098-T amount.
+        Leave tuition and fees blank to use the total of box 1, and tax-free
+        scholarships and grants blank to use the total of box 5. Include other
+        tax-free educational assistance, such as employer-provided or
+        veterans&apos; assistance, with scholarships and grants. Course
+        materials are books, supplies and equipment needed for a course that
+        weren&apos;t paid to the school; they count only for the American
+        opportunity credit.
       </p>
       <Grid container spacing={2}>
         <LabeledInput<EducationExpensesUserInput>
-          label="Qualified tuition and required fees paid in 2025 (blank: sum of box 1)"
+          label="Tuition and required fees paid in 2025"
           name="qualifiedExpensesPaid"
           patternConfig={Patterns.currency}
           required={false}
           sizes={{ xs: 12, lg: 6 }}
         />
         <LabeledInput<EducationExpensesUserInput>
-          label="Books, supplies and equipment not paid to the school (American opportunity credit only)"
+          label="Course materials not paid to the school"
           name="aotcCourseMaterials"
           patternConfig={Patterns.currency}
           required={false}
           sizes={{ xs: 12, lg: 6 }}
         />
         <LabeledInput<EducationExpensesUserInput>
-          label="Tax-free scholarships, grants and other educational assistance (blank: sum of box 5)"
+          label="Tax-free scholarships and grants"
           name="taxFreeAssistance"
           patternConfig={Patterns.currency}
           required={false}
@@ -608,7 +639,7 @@ export default function EducationCredits(): ReactElement {
               <YesNoQuestion<QuestionsUserInput>
                 key={q}
                 name={q}
-                label={filerQuestionLabels[q]}
+                {...filerQuestionText[q]}
               />
             ))}
           </Grid>
