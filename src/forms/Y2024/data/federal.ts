@@ -293,33 +293,33 @@ const toPieceWise = (points: Point[]): Piecewise =>
     }))
 
 // These points are taken directly from IRS publication
-// IRS Rev. Proc. 2022-38 for tax year 2023
-// https://www.irs.gov/pub/irs-drop/rp-22-38.pdf
+// IRS Rev. Proc. 2023-34 for tax year 2024
+// https://www.irs.gov/pub/irs-drop/rp-23-34.pdf
 const unmarriedFormulas: Piecewise[] = (() => {
   const points: Point[][] = [
     [
       [0, 0],
-      [7840, 600],
-      [9800, 600],
-      [17640, 0]
+      [8260, 632],
+      [10330, 632],
+      [18591, 0]
     ], // 0
     [
       [0, 0],
-      [11750, 3995],
-      [21560, 3995],
-      [46560, 0]
+      [12390, 4213],
+      [22720, 4213],
+      [49084, 0]
     ], // 1
     [
       [0, 0],
-      [16510, 6604],
-      [21560, 6604],
-      [52918, 0]
+      [17400, 6960],
+      [22720, 6960],
+      [55768, 0]
     ], // 2
     [
       [0, 0],
-      [16510, 7430],
-      [21560, 7430],
-      [56838, 0]
+      [17400, 7830],
+      [22720, 7830],
+      [59899, 0]
     ] // 3 or more
   ]
   return points.map((ps: Point[]) => toPieceWise(ps))
@@ -329,27 +329,27 @@ const marriedFormulas: Piecewise[] = (() => {
   const points: Point[][] = [
     [
       [0, 0],
-      [7840, 600],
-      [16370, 3995],
-      [24210, 0]
+      [8260, 632],
+      [17250, 632],
+      [25511, 0]
     ], // 0
     [
       [0, 0],
-      [11750, 3995],
-      [28120, 3995],
-      [53120, 0]
+      [12390, 4213],
+      [29640, 4213],
+      [56004, 0]
     ], // 1
     [
       [0, 0],
-      [16510, 6604],
-      [28120, 6604],
-      [59478, 0]
+      [17400, 6960],
+      [29640, 6960],
+      [62688, 0]
     ], // 2
     [
       [0, 0],
-      [16510, 7430],
-      [28120, 7430],
-      [63398, 0]
+      [17400, 7830],
+      [29640, 7830],
+      [66819, 0]
     ] // 3 or more
   ]
   return points.map((ps) => toPieceWise(ps))
@@ -377,7 +377,7 @@ export const EIC: EICDef = {
     [FilingStatus.MFS]: undefined,
     [FilingStatus.MFJ]: line11MfjCaps
   },
-  maxInvestmentIncome: 11000,
+  maxInvestmentIncome: 11600,
   formulas: {
     [FilingStatus.S]: unmarriedFormulas,
     [FilingStatus.W]: unmarriedFormulas,
