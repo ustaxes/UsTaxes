@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs'
 import * as path from 'path'
 import { PDFDocument } from 'pdf-lib'
-import type { EducationExpenses } from 'ustaxes/core/data'
+import type { Dependent, EducationExpenses } from 'ustaxes/core/data'
 import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
 import { fillPDFByName } from 'ustaxes/core/pdfFiller/fillPdf'
@@ -35,18 +35,35 @@ const student = (e: Partial<EducationExpenses> = {}): EducationExpenses => ({
   ...e
 })
 
+const dependent = (firstName: string, ssid: string): Dependent => ({
+  firstName,
+  lastName: 'student',
+  ssid,
+  role: PersonRole.DEPENDENT,
+  isBlind: false,
+  dateOfBirth: new Date('01/15/2005'),
+  relationship: 'child',
+  qualifyingInfo: { numberOfMonths: 12, isStudent: true }
+})
+
 const makeInfo = ({
   wages = 50000,
   filingStatus = FilingStatus.S,
   dateOfBirth = new Date('01/15/1985'),
+  isTaxpayerDependent = false,
+  dependents = [],
   educationExpenses = [student()],
-  educationCreditQuestions
+  educationCreditQuestions,
+  foreignTaxCredit
 }: {
   wages?: number
   filingStatus?: FilingStatus
   dateOfBirth?: Date
+  isTaxpayerDependent?: boolean
+  dependents?: Dependent[]
   educationExpenses?: EducationExpenses[]
   educationCreditQuestions?: ValidatedInformation['educationCreditQuestions']
+  foreignTaxCredit?: number
 } = {}): ValidatedInformation => ({
   f1099s: [],
   f3921s: [],
@@ -82,7 +99,7 @@ const makeInfo = ({
       },
       firstName: 'first',
       lastName: 'last',
-      isTaxpayerDependent: false,
+      isTaxpayerDependent,
       role: PersonRole.PRIMARY,
       ssid: '111111111',
       dateOfBirth,
@@ -100,7 +117,7 @@ const makeInfo = ({
             isBlind: false
           }
         : undefined,
-    dependents: [],
+    dependents,
     filingStatus
   },
   questions: {},
@@ -109,7 +126,8 @@ const makeInfo = ({
   healthSavingsAccounts: [],
   individualRetirementArrangements: [],
   educationExpenses,
-  educationCreditQuestions
+  educationCreditQuestions,
+  otherIncome: foreignTaxCredit === undefined ? undefined : { foreignTaxCredit }
 })
 
 const f8863Of = (info: ValidatedInformation): F8863 => {
@@ -233,14 +251,69 @@ describe('Form 8863 calculation', () => {
   })
 
   it('limits line 19 to tax with the Credit Limit Worksheet', () => {
-    // $20,000 wages: $4,250 taxable income, about $428 of tax.
+    // $20,000 wages less the $15,750 standard deduction: $4,250 taxable
+    // income, taxed at the midpoint of the $4,250-$4,300 tax table row.
+    // F1040 doesn't round line 16 to whole dollars, so tax is $427.50.
     const f1040 = new F1040(makeInfo({ wages: 20000 }), [])
     const f8863 = f1040.f8863 as F8863
-    expect(f1040.l18()).toBeLessThan(1500)
+    expect(f1040.l18()).toBe(427.5)
     expect(f8863.l9()).toBe(1500)
-    expect(f8863.l19()).toBe(f1040.l18())
+    expect(f8863.l19()).toBe(427.5)
+    expect(f1040.schedule3.l3()).toBe(427.5)
     // The refundable part is not limited.
     expect(f8863.l8()).toBe(1000)
+  })
+
+  it('subtracts the Schedule 3 line 1 credit in the Credit Limit Worksheet', () => {
+    // Worksheet line 6: $427.50 tax less the $200 foreign tax credit.
+    const f8863 = f8863Of(makeInfo({ wages: 20000, foreignTaxCredit: 200 }))
+    expect(f8863.l19()).toBe(227.5)
+  })
+
+  it('allows no credit to a filer listed as a dependent', () => {
+    const f1040 = new F1040(makeInfo({ isTaxpayerDependent: true }), [])
+    const f8863 = f1040.f8863 as F8863
+    expect(f8863.isNeeded()).toBe(false)
+    expect(f8863.l8()).toBeUndefined()
+    expect(f8863.l19()).toBeUndefined()
+    expect(f1040.l29()).toBeUndefined()
+    expect(f1040.schedules().map((f) => f.tag)).not.toContain('f8863')
+  })
+
+  it('ignores an entry whose student is no longer on the return', () => {
+    // The second student was removed as a dependent after the entry was made.
+    const f1040 = new F1040(
+      makeInfo({
+        educationExpenses: [
+          student(),
+          student({ studentName: 'removed', studentSsid: '999887777' })
+        ]
+      }),
+      []
+    )
+    const f8863 = f1040.f8863 as F8863
+    expect(f8863.students()).toHaveLength(1)
+    expect(f8863.l1()).toBe(2500)
+    expect(f8863.copies()).toHaveLength(0)
+    // Only an entry for someone not on the return: no form at all.
+    const orphanOnly = new F1040(
+      makeInfo({ educationExpenses: [student({ studentSsid: '999887777' })] }),
+      []
+    )
+    expect(orphanOnly.f8863?.isNeeded()).toBe(false)
+  })
+
+  it("uses the student's current name for line 20", () => {
+    const f8863 = f8863Of(
+      makeInfo({
+        dependents: [dependent('renamed', '333224444')],
+        educationExpenses: [
+          student({ studentName: 'old name', studentSsid: '333-22-4444' })
+        ]
+      })
+    )
+    const [s] = f8863.students()
+    expect(f8863.studentName(s.student)).toBe('renamed student')
   })
 
   it('keeps the direct-entry fields working', () => {
@@ -264,6 +337,144 @@ describe('Form 8863 calculation', () => {
     expect(f8863.l1()).toBe(2500)
     expect(f8863.l10()).toBe(5000)
     expect(f8863.l18()).toBe(1000)
+  })
+
+  describe('phase-out boundaries and rounding', () => {
+    it.each([
+      [FilingStatus.S, 80000, 1, 2500],
+      [FilingStatus.S, 83333, 0.667, 1668],
+      [FilingStatus.S, 86667, 0.333, 833],
+      [FilingStatus.MFJ, 160000, 1, 2500],
+      [FilingStatus.MFJ, 170000, 0.5, 1250]
+    ])('%s at $%d MAGI: line 6 %d, line 7 %d', (fs, wages, l6, l7) => {
+      const f8863 = f8863Of(makeInfo({ filingStatus: fs, wages }))
+      expect(f8863.l6()).toBe(l6)
+      expect(f8863.l7()).toBe(l7)
+    })
+
+    it('rounds line 6 before multiplying (2,500 x 0.667 = 1,667.5)', () => {
+      const f8863 = f8863Of(makeInfo({ wages: 83333 }))
+      expect(f8863.l8()).toBe(667)
+      expect(f8863.l9()).toBe(1001)
+      const values = new Map(
+        f8863.fillInstructions().map((i) => [i.name, i.value])
+      )
+      expect(values.get('topmostSubform[0].Page1[0].f1_10[0]')).toBe('0')
+      expect(values.get('topmostSubform[0].Page1[0].f1_11[0]')).toBe('667')
+    })
+
+    it.each([
+      [FilingStatus.S, 90000],
+      [FilingStatus.MFJ, 180000]
+    ])('%s at $%d MAGI: line 4 is zero, no credit', (fs, wages) => {
+      const f8863 = f8863Of(makeInfo({ filingStatus: fs, wages }))
+      expect(f8863.l4()).toBe(0)
+      expect(f8863.isNeeded()).toBe(false)
+    })
+  })
+
+  describe('lines 27-30', () => {
+    it.each([
+      [1500, 1500, 0, 0, 1500],
+      [3000, 3000, 1000, 250, 2250],
+      [9000, 4000, 2000, 500, 2500]
+    ])(
+      '$%d of expenses: lines 27-30 are %d, %d, %d, %d',
+      (paid, l27, l28, l29, l30) => {
+        const f8863 = f8863Of(
+          makeInfo({
+            educationExpenses: [
+              student({ qualifiedExpensesPaid: paid, taxFreeAssistance: 0 })
+            ]
+          })
+        )
+        const [s] = f8863.students()
+        expect([
+          f8863.l27(s),
+          f8863.l28(s),
+          f8863.l29(s),
+          f8863.l30(s)
+        ]).toEqual([l27, l28, l29, l30])
+      }
+    )
+  })
+
+  describe('several students', () => {
+    const llcStudent = (studentSsid: string, paid: number): EducationExpenses =>
+      student({
+        studentSsid,
+        aotcClaimedFourPriorYears: true,
+        enrolledAtLeastHalfTime: undefined,
+        completedFirstFourYears: undefined,
+        felonyDrugConviction: undefined,
+        qualifiedExpensesPaid: paid,
+        taxFreeAssistance: 0
+      })
+
+    it('caps the LLC at $10,000 of expenses across students', () => {
+      const f8863 = f8863Of(
+        makeInfo({
+          dependents: [dependent('kid', '333224444')],
+          educationExpenses: [
+            llcStudent('111111111', 6000),
+            llcStudent('333224444', 7000)
+          ]
+        })
+      )
+      expect(f8863.l10()).toBe(13000)
+      expect(f8863.l11()).toBe(10000)
+      expect(f8863.l12()).toBe(2000)
+      expect(f8863.copies()).toHaveLength(1)
+    })
+
+    it('phases out both credits for an AOTC and an LLC student', () => {
+      // $85,000 MAGI: lines 6 and 17 are 0.500.
+      const f8863 = f8863Of(
+        makeInfo({
+          wages: 85000,
+          dependents: [dependent('kid', '333224444')],
+          educationExpenses: [student(), llcStudent('333224444', 3000)]
+        })
+      )
+      expect(f8863.l7()).toBe(1250)
+      expect(f8863.l9()).toBe(750)
+      expect(f8863.l12()).toBe(600)
+      expect(f8863.l17()).toBe(0.5)
+      expect(f8863.l18()).toBe(300)
+      expect(f8863.l19()).toBe(1050)
+    })
+
+    it('drops a student whose refunds exceed expenses', () => {
+      const f8863 = f8863Of(
+        makeInfo({
+          dependents: [dependent('kid', '333224444')],
+          educationExpenses: [
+            student(),
+            student({ studentSsid: '333224444', refunds: 9000 })
+          ]
+        })
+      )
+      expect(f8863.students()).toHaveLength(1)
+      expect(f8863.l1()).toBe(2500)
+      expect(f8863.copies()).toHaveLength(0)
+    })
+
+    it('counts course materials for the AOTC only', () => {
+      const f8863 = f8863Of(
+        makeInfo({
+          educationExpenses: [
+            student({
+              aotcClaimedFourPriorYears: true,
+              qualifiedExpensesPaid: 3000,
+              taxFreeAssistance: 0,
+              aotcCourseMaterials: 800
+            })
+          ]
+        })
+      )
+      const [s] = f8863.students()
+      expect(f8863.l31(s)).toBe(3000)
+    })
   })
 
   describe('line 7: filers under 24', () => {
@@ -384,6 +595,7 @@ describe('Form 8863 PDF fill', () => {
     )
 
   const twoStudents = makeInfo({
+    dependents: [dependent('second', '333224444')],
     educationExpenses: [
       student(),
       student({

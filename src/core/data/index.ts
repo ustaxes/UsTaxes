@@ -1024,6 +1024,8 @@ export interface EducationExpenses {
 
   /**
    * Student's SSN as shown on page 1 of the return (Form 8863 line 21).
+   * Form 8863 takes the student's name from the person with this SSN and
+   * ignores the entry if no one on the return has it.
    */
   studentSsid?: string
   /**

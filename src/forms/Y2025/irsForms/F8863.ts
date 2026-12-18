@@ -2,7 +2,7 @@ import F1040Attachment from './F1040Attachment'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 import { checkbox, text } from 'ustaxes/core/pdfFiller'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
-import type { EducationExpenses, F1098t } from 'ustaxes/core/data'
+import type { EducationExpenses, F1098t, Person } from 'ustaxes/core/data'
 import { FilingStatus } from 'ustaxes/core/data'
 import { CURRENT_YEAR, educationCredits } from '../data/federal'
 import { sumFields } from 'ustaxes/core/irsForms/util'
@@ -94,10 +94,18 @@ export default class F8863 extends F1040Attachment {
     this.f1040.info.taxPayer.filingStatus
 
   /**
-   * No education credit on a married filing separately return
-   * (instructions, "Who cannot claim a credit").
+   * No education credit for a filer listed as a dependent on another
+   * person's return, or on a married filing separately return
+   * (instructions, "Who cannot claim a credit", items 1 and 2).
    */
-  claimable = (): boolean => this.filingStatus() !== FilingStatus.MFS
+  claimable = (): boolean => {
+    const { primaryPerson, spouse } = this.f1040.info.taxPayer
+    return (
+      this.filingStatus() !== FilingStatus.MFS &&
+      !primaryPerson.isTaxpayerDependent &&
+      !(spouse?.isTaxpayerDependent ?? false)
+    )
+  }
 
   isNeeded = (): boolean =>
     this.claimable() && this.students().length > 0 && this.l4() > 0
@@ -157,9 +165,36 @@ export default class F8863 extends F1040Attachment {
     }
   }
 
+  /**
+   * The person on the return (taxpayer, spouse or dependent) an entry is
+   * for, matched by SSN.
+   */
+  studentPerson = (e: EducationExpenses): Person | undefined => {
+    if (e.studentSsid === undefined) return undefined
+    const ssn = digits(e.studentSsid)
+    const { primaryPerson, spouse, dependents } = this.f1040.info.taxPayer
+    return [primaryPerson, spouse, ...dependents].find(
+      (p) => p !== undefined && digits(p.ssid) === ssn
+    )
+  }
+
+  /**
+   * An entry counts only if its student is still on the return. Entries
+   * without an SSN (direct-entry data) aren't tied to a person.
+   */
+  private onReturn = (e: EducationExpenses): boolean =>
+    e.studentSsid === undefined || this.studentPerson(e) !== undefined
+
+  /** Line 20: the student's current name on the return. */
+  studentName = (e: EducationExpenses): string => {
+    const p = this.studentPerson(e)
+    return p === undefined ? e.studentName : `${p.firstName} ${p.lastName}`
+  }
+
   /** Students the return claims a credit for, in entry order. */
   students = (): StudentCredit[] =>
     (this.f1040.info.educationExpenses ?? [])
+      .filter(this.onReturn)
       .map((student) => {
         const answers = this.aotcAnswers(student)
         const aotc =
@@ -416,7 +451,10 @@ export default class F8863 extends F1040Attachment {
       fn: (s: StudentCredit) => number | undefined
     ): number | undefined => (s === undefined ? undefined : fn(s))
     return [
-      text(`${p2}.f2-5[0]`, s?.student.studentName),
+      text(
+        `${p2}.f2-5[0]`,
+        s === undefined ? undefined : this.studentName(s.student)
+      ),
       text(`${p2}.StudentSSN[0].f2_6[0]`, s === undefined ? undefined : s1),
       text(`${p2}.StudentSSN[0].f2_7[0]`, s === undefined ? undefined : s2),
       text(`${p2}.StudentSSN[0].f2_8[0]`, s === undefined ? undefined : s3),

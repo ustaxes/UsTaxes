@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { useEffect } from 'react'
 import { Helmet } from 'react-helmet'
 import type { FieldValues, Path } from 'react-hook-form'
 import { FormProvider, useForm, useFormContext } from 'react-hook-form'
@@ -291,6 +292,62 @@ const InstitutionFields = ({
   </>
 )
 
+/**
+ * The second institution is optional, but once any of its fields is filled
+ * in, its name and EIN are required like the first institution's.
+ */
+const SecondInstitutionFields = (): ReactElement => {
+  const { watch } = useFormContext<EducationExpensesUserInput>()
+  const entered = watch('institution2') as F1098tUserInput | undefined
+  const used =
+    entered !== undefined &&
+    (Object.keys(blankF1098t) as (keyof F1098tUserInput)[]).some((k) => {
+      const v = entered[k]
+      return typeof v === 'string' ? v.trim() !== '' : v !== blankF1098t[k]
+    })
+  return <InstitutionFields prefix="institution2" required={used} />
+}
+
+/**
+ * Student picker. Each student gets one entry, so people who already have
+ * one aren't offered, apart from the student of the entry being edited.
+ */
+const StudentPicker = ({
+  people,
+  usedSsids
+}: {
+  people: Person[]
+  usedSsids: string[]
+}): ReactElement => {
+  const {
+    watch,
+    setValue,
+    formState: { defaultValues }
+  } = useFormContext<EducationExpensesUserInput>()
+  const editingSsid = defaultValues?.studentSsid ?? ''
+  const current = watch('studentSsid')
+  // An entry whose student is no longer on the return: clear the choice so
+  // the required dropdown asks for the student again.
+  useEffect(() => {
+    if (current !== '' && !people.some((p) => p.ssid === current)) {
+      setValue('studentSsid', '')
+    }
+  }, [current])
+  return (
+    <GenericLabeledDropdown<Person, EducationExpensesUserInput>
+      autofocus={true}
+      dropDownData={people.filter(
+        (p) => p.ssid === editingSsid || !usedSsids.includes(p.ssid)
+      )}
+      label="Student"
+      name="studentSsid"
+      valueMapping={(p) => p.ssid}
+      keyMapping={(p) => p.ssid}
+      textMapping={(p) => `${personName(p)} (${formatSSID(p.ssid)})`}
+    />
+  )
+}
+
 /** Part III lines 23-26, asked in the order the form asks them. */
 const AotcQuestions = (): ReactElement => {
   const { watch } = useFormContext<EducationExpensesUserInput>()
@@ -377,6 +434,18 @@ export default function EducationCredits(): ReactElement {
     ...dependents
   ]
   const educationExpenses = information.educationExpenses ?? []
+  const usedSsids = educationExpenses.flatMap((e) =>
+    e.studentSsid === undefined ? [] : [e.studentSsid]
+  )
+  // Entries for someone no longer on the return; Form 8863 ignores them.
+  const orphaned = educationExpenses.filter(
+    (e) =>
+      e.studentSsid !== undefined &&
+      !people.some((p) => p.ssid === e.studentSsid)
+  )
+  const filerIsDependent =
+    (primaryPerson?.isTaxpayerDependent ?? false) ||
+    (spouse?.isTaxpayerDependent ?? false)
 
   const studentMethods = useForm<EducationExpensesUserInput>({
     defaultValues: blankUserInput
@@ -431,15 +500,7 @@ export default function EducationCredits(): ReactElement {
       icon={() => <SchoolIcon />}
     >
       <Grid container spacing={2}>
-        <GenericLabeledDropdown<Person, EducationExpensesUserInput>
-          autofocus={true}
-          dropDownData={people}
-          label="Student"
-          name="studentSsid"
-          valueMapping={(p) => p.ssid}
-          keyMapping={(p) => p.ssid}
-          textMapping={(p) => `${personName(p)} (${formatSSID(p.ssid)})`}
-        />
+        <StudentPicker people={people} usedSsids={usedSsids} />
       </Grid>
       <h3>Form 1098-T</h3>
       <Grid container spacing={2}>
@@ -447,7 +508,7 @@ export default function EducationCredits(): ReactElement {
       </Grid>
       <h4>Second institution (if any)</h4>
       <Grid container spacing={2}>
-        <InstitutionFields prefix="institution2" required={false} />
+        <SecondInstitutionFields />
       </Grid>
       <h3>Expenses and tax-free assistance</h3>
       <p>
@@ -511,6 +572,25 @@ export default function EducationCredits(): ReactElement {
           <Alert severity="warning">
             You can&apos;t claim an education credit when married filing
             separately.
+          </Alert>
+        </Box>
+      )}
+      {filerIsDependent && (
+        <Box marginBottom={3}>
+          <Alert severity="warning">
+            You can&apos;t claim an education credit if you are listed as a
+            dependent on another person&apos;s return. Only the person who
+            claims you can claim the credit for your expenses.
+          </Alert>
+        </Box>
+      )}
+      {orphaned.length > 0 && (
+        <Box marginBottom={3}>
+          <Alert severity="warning">
+            No credit is figured for{' '}
+            {orphaned.map((e) => e.studentName || 'a student').join(', ')}{' '}
+            because the student is no longer on the return. Edit the entry to
+            choose the student again, or remove it.
           </Alert>
         </Box>
       )}

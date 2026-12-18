@@ -4,7 +4,7 @@ import { Provider } from 'react-redux'
 import type { InfoStore } from 'ustaxes/redux/store'
 import { createStoreUnpersisted } from 'ustaxes/redux/store'
 import { PagerButtons, PagerContext } from 'ustaxes/components/pager'
-import type { Information } from 'ustaxes/core/data'
+import type { EducationExpenses, Information } from 'ustaxes/core/data'
 import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import TaxesStateMethods from 'ustaxes/redux/TaxesState'
@@ -25,7 +25,8 @@ jest.mock('redux-persist', () => {
 
 const makeInfo = (
   dateOfBirth: Date,
-  filingStatus: FilingStatus = FilingStatus.S
+  filingStatus: FilingStatus = FilingStatus.S,
+  isTaxpayerDependent = false
 ): Information => ({
   ...blankState,
   taxPayer: {
@@ -39,7 +40,7 @@ const makeInfo = (
       },
       firstName: 'pat',
       lastName: 'student',
-      isTaxpayerDependent: false,
+      isTaxpayerDependent,
       role: PersonRole.PRIMARY,
       ssid: '111223333',
       dateOfBirth,
@@ -48,6 +49,44 @@ const makeInfo = (
     dependents: [],
     filingStatus
   }
+})
+
+const withKid = (info: Information): Information => ({
+  ...info,
+  taxPayer: {
+    ...info.taxPayer,
+    dependents: [
+      {
+        firstName: 'kid',
+        lastName: 'student',
+        ssid: '444556666',
+        role: PersonRole.DEPENDENT,
+        isBlind: false,
+        dateOfBirth: new Date('06/01/2006'),
+        relationship: 'child',
+        qualifyingInfo: { numberOfMonths: 12, isStudent: true }
+      }
+    ]
+  }
+})
+
+const entry = (
+  studentSsid: string,
+  studentName: string,
+  paymentsReceived: number
+): EducationExpenses => ({
+  studentName,
+  studentSsid,
+  isDependent: false,
+  f1098ts: [
+    {
+      institutionName: 'State University',
+      institutionEin: '123456789',
+      paymentsReceived,
+      received2025: true
+    }
+  ],
+  aotcClaimedFourPriorYears: true
 })
 
 const adult = makeInfo(new Date('06/01/1985'))
@@ -198,6 +237,112 @@ describe('EducationCredits', () => {
     expect(
       screen.queryByText('Refundable American opportunity credit')
     ).toBeNull()
+  })
+
+  it('edits and removes students by position', async () => {
+    const info: Information = {
+      ...withKid(adult),
+      educationExpenses: [
+        entry('111223333', 'pat student', 5000),
+        entry('444556666', 'kid student', 3000)
+      ]
+    }
+    const { change, click, saved } = setup(info)
+    userEvent.click(screen.getAllByLabelText('edit')[1])
+    await waitFor(() =>
+      expect(
+        screen.getAllByLabelText<HTMLInputElement>(
+          /Payments received for qualified tuition/
+        )[0].value
+      ).toBe('3,000')
+    )
+    change(/Payments received for qualified tuition/, '3500')
+    click('Save')
+    await waitFor(() =>
+      expect(saved().educationExpenses?.[1].f1098ts?.[0].paymentsReceived).toBe(
+        3500
+      )
+    )
+    expect(saved().educationExpenses?.[0].f1098ts?.[0].paymentsReceived).toBe(
+      5000
+    )
+
+    userEvent.click(screen.getAllByLabelText('delete')[0])
+    await waitFor(() =>
+      expect(saved().educationExpenses?.map((e) => e.studentSsid)).toEqual([
+        '444556666'
+      ])
+    )
+  })
+
+  it('offers only students without an entry, plus the one being edited', async () => {
+    const info: Information = {
+      ...withKid(adult),
+      educationExpenses: [entry('111223333', 'pat student', 5000)]
+    }
+    const { click } = setup(info)
+    const options = () =>
+      Array.from(
+        screen.getByLabelText<HTMLSelectElement>('Student').options
+      ).map((o) => o.value)
+    click('Add')
+    await waitFor(() => expect(options()).toEqual(['', '444556666']))
+    click('Discard')
+    userEvent.click(screen.getByLabelText('edit'))
+    await waitFor(() =>
+      expect(options()).toEqual(['', '111223333', '444556666'])
+    )
+  })
+
+  it('flags an entry whose student is no longer on the return', async () => {
+    const info: Information = {
+      ...adult,
+      educationExpenses: [entry('444556666', 'kid student', 3000)]
+    }
+    const { click, saved } = setup(info)
+    expect(
+      screen.getByText(/No credit is figured for kid student/)
+    ).toBeInTheDocument()
+    userEvent.click(screen.getByLabelText('edit'))
+    click('Save')
+    await waitFor(() =>
+      expect(screen.getByText('Make a selection')).toBeInTheDocument()
+    )
+    expect(saved().educationExpenses?.[0].studentSsid).toBe('444556666')
+  })
+
+  it('requires the second institution name and EIN once it is used', async () => {
+    const { change, click, saved } = setup(adult)
+    click('Add')
+    fillStudent(change)
+    change(/claimed for this student for any 4 tax years/, 'yes')
+    change(/Payments received for qualified tuition/, '2000', 1)
+    click('Save')
+    await waitFor(() =>
+      expect(screen.getAllByText('Input is required')).toHaveLength(2)
+    )
+    expect(saved().educationExpenses).toBeUndefined()
+
+    change("Filer's (institution's) name", 'Second College', 1)
+    change("Filer's employer identification number", '987654321', 1)
+    click('Save')
+    await waitFor(() =>
+      expect(saved().educationExpenses?.[0].f1098ts).toEqual([
+        expect.objectContaining({ institutionName: 'State University' }),
+        expect.objectContaining({
+          institutionName: 'Second College',
+          institutionEin: '987654321',
+          paymentsReceived: 2000
+        })
+      ])
+    )
+  })
+
+  it('warns that a filer listed as a dependent gets no credit', () => {
+    setup(makeInfo(new Date('06/01/1985'), FilingStatus.S, true))
+    expect(
+      screen.getByText(/listed as a dependent on another person/)
+    ).toBeInTheDocument()
   })
 
   it('warns that married filing separately returns get no credit', () => {
