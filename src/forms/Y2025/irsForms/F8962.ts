@@ -74,7 +74,10 @@ export default class F8962 extends F1040Attachment {
    * This is what the taxpayer is expected to pay toward benchmark coverage.
    */
   contributionAmount = (): number =>
-    Math.round(this.f1040.l11b() * this.applicableContributionRate())
+    Math.round(
+      // Household income (line 3) is -0- if less than zero.
+      Math.max(0, this.f1040.l11b()) * this.applicableContributionRate()
+    )
 
   /**
    * Allowable premium tax credit before comparing to advance payments.

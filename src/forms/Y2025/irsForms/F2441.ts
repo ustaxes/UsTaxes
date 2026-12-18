@@ -142,7 +142,8 @@ export default class F2441 extends F1040Attachment {
     const qualifyingExpenses = Math.min(cappedExpenses, earnedIncomeLimit)
     if (qualifyingExpenses <= 0) return undefined
 
-    const agi = this.f1040.l11b()
+    // AGI below zero uses the $0-$15,000 row.
+    const agi = Math.max(0, this.f1040.l11b())
     const rate =
       CREDIT_RATE_TABLE.slice()
         .reverse()
