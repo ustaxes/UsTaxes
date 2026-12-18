@@ -8,8 +8,13 @@ import { PropertyType } from 'ustaxes/core/data'
 import { displayNegPos, sumFields } from 'ustaxes/core/irsForms/util'
 import _ from 'lodash'
 import F1040Attachment from './F1040Attachment'
+import type F1040 from './F1040'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
-import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
+import type {
+  Field,
+  FillInstruction,
+  FillInstructions
+} from 'ustaxes/core/pdfFiller'
 import { text, checkbox } from 'ustaxes/core/pdfFiller'
 
 type Cell = number | undefined
@@ -44,9 +49,30 @@ const ROYALTIES_TYPE = 6
 /** Line 28, columns (g)-(k), for one K-1. (g) and (i) are losses (≤ 0). */
 export type K1Columns = [g: number, h: number, i: number, j: number, k: number]
 
+/**
+ * Schedule E has three Part I columns. With more properties (counting
+ * royalties as one), more Schedules E are attached, but lines 23a-26 are
+ * filled in on only one, with the totals for all of them (Instructions for
+ * Schedule E, Part I). The first ScheduleE is page 0 and has those totals
+ * and page 2; continuation copies (page 1 and up) have only Part I's
+ * columns.
+ */
 export default class ScheduleE extends F1040Attachment {
   tag: FormTag = 'f1040se'
   sequenceIndex = 13
+  readonly page: number
+
+  constructor(f1040: F1040, page = 0) {
+    super(f1040)
+    this.page = page
+  }
+
+  copies = (): ScheduleE[] =>
+    this.page === 0
+      ? _.range(1, Math.ceil(this.columnCount() / 3)).map(
+          (page) => new ScheduleE(this.f1040, page)
+        )
+      : []
 
   // A spouse's K-1s are only reported on a joint return (see validK1s).
   k1s = (): ScheduleK1Form1065[] => this.f1040.validK1s()
@@ -62,11 +88,38 @@ export default class ScheduleE extends F1040Attachment {
       address.zip ?? address.postalCode ?? ''
     ].join(', ')
 
-  propForRow = (row: number): Property | undefined => {
-    if (row < this.f1040.info.realEstate.length) {
-      return this.f1040.info.realEstate[row]
-    }
-  }
+  /** The property in column row (0-2) of this Schedule E, if any. */
+  propForRow = (row: number): Property | undefined =>
+    this.f1040.info.realEstate.at(3 * this.page + row)
+
+  /**
+   * The column royalties go in, counting across every Schedule E: the one
+   * after the last property. Royalties aren't passive, so they get their
+   * own column; sharing one with a rental would let Form 8582's limit on
+   * line 22 reach royalty income.
+   */
+  royaltyColumn = (): number | undefined =>
+    this.f1040.info.otherIncome?.royaltyIncome === undefined
+      ? undefined
+      : this.f1040.info.realEstate.length
+
+  /** Part I columns across every Schedule E. */
+  columnCount = (): number =>
+    this.f1040.info.realEstate.length +
+    (this.royaltyColumn() === undefined ? 0 : 1)
+
+  /** A value for every column: from each property, then for royalties. */
+  private byColumn = (
+    property: (p: Property) => number,
+    royalty = 0
+  ): number[] => [
+    ...this.f1040.info.realEstate.map(property),
+    ...(this.royaltyColumn() === undefined ? [] : [royalty])
+  ]
+
+  /** This Schedule E's three columns, from values for every column. */
+  private onPage = (values: number[]): MatrixRow =>
+    fill(values.slice(3 * this.page, 3 * this.page + 3))
 
   /**
    * Whether or not you can deduct expenses for the unit depends on whether or not you used
@@ -79,46 +132,48 @@ export default class ScheduleE extends F1040Attachment {
   propertyUseTest = (p: Property): boolean =>
     p.personalUseDays <= Math.max(14, 0.1 * p.rentalDays)
 
-  l3 = (): MatrixRow => {
-    const properties = this.f1040.info.realEstate
-    return fill(properties.map((a) => a.rentReceived))
+  rents = (): number[] => this.byColumn((p) => p.rentReceived)
+  royalties = (): number[] =>
+    this.byColumn(() => 0, this.f1040.info.otherIncome?.royaltyIncome ?? 0)
+  expensesOf = (expType: PropertyExpenseTypeName): number[] =>
+    this.byColumn((p) =>
+      this.propertyUseTest(p) ? (p.expenses[expType] ?? 0) : 0
+    )
+  /** Line 20 for every column. */
+  totalExpenses = (): number[] => {
+    const rows = this.expenses.map((e) => this.expensesOf(e))
+    return _.range(this.columnCount()).map((i) =>
+      _.sum(rows.map((row) => row[i]))
+    )
   }
 
-  /**
-   * The column royalties go in: the first one without a property, as on
-   * the form. Royalties aren't passive, so sharing a column with a rental
-   * would let Form 8582's limit on line 22 apply to royalty income too.
-   * With three properties there's no free column, and they share column A.
-   */
-  royaltyColumn = (): number | undefined => {
-    if (this.f1040.info.otherIncome?.royaltyIncome === undefined) return
-    const properties = this.f1040.info.realEstate.length
-    return properties < 3 ? properties : 0
+  /** Line 21 for every column. */
+  netIncome = (): number[] =>
+    _.zipWith(
+      this.rents(),
+      this.royalties(),
+      this.totalExpenses(),
+      (rent, royalty, expenses) => rent + royalty - expenses
+    )
+
+  /** Line 22 for every column, from Form 8582. */
+  deductibleLosses = (): (number | undefined)[] => {
+    const losses = this.f1040.f8582?.deductibleRealEstateLossAfterLimitation()
+    return _.range(this.columnCount()).map((i) => losses?.[i])
   }
 
-  l4 = (): MatrixRow => {
-    const royalty = this.f1040.info.otherIncome?.royaltyIncome
-    const col = this.royaltyColumn()
-    if (royalty === undefined || col === undefined) return fill([])
-    return fill([..._.range(col).map(() => 0), royalty])
-  }
+  l3 = (): MatrixRow => this.onPage(this.rents())
+  l4 = (): MatrixRow => this.onPage(this.royalties())
 
   /** Line 1b type code for column i: the property's, or royalties. */
   propertyTypeCode = (i: number): number | undefined => {
     const p = this.propForRow(i)
     if (p !== undefined) return propTypeIndex[PropertyType[p.propertyType]]
-    if (this.royaltyColumn() === i) return ROYALTIES_TYPE
+    if (this.royaltyColumn() === 3 * this.page + i) return ROYALTIES_TYPE
   }
 
   getExpensesRow = (expType: PropertyExpenseTypeName): MatrixRow =>
-    fill(
-      this.f1040.info.realEstate.map((p) => {
-        if (this.propertyUseTest(p)) {
-          return p.expenses[expType] ?? 0
-        }
-        return 0
-      })
-    )
+    this.onPage(this.expensesOf(expType))
 
   // Matching order of expenses in rows of form
   expenses: PropertyExpenseTypeName[] = [
@@ -141,6 +196,7 @@ export default class ScheduleE extends F1040Attachment {
   l19 = (): [string | undefined, MatrixRow] => {
     const expenseRow = this.getExpensesRow('other')
     const otherText = this.f1040.info.realEstate
+      .slice(3 * this.page, 3 * this.page + 3)
       .flatMap((p) =>
         p.otherExpenseType !== undefined ? [p.otherExpenseType] : []
       )
@@ -157,8 +213,7 @@ export default class ScheduleE extends F1040Attachment {
   royaltyExpenses = (): number | undefined =>
     this.f1040.info.otherIncome?.royaltyExpenses
 
-  l20 = (): MatrixRow =>
-    fill(_.unzip(this.allExpenses()).map((column) => sumFields(column)))
+  l20 = (): MatrixRow => this.onPage(this.totalExpenses())
 
   l21 = (): MatrixRow =>
     _.zipWith(
@@ -169,27 +224,29 @@ export default class ScheduleE extends F1040Attachment {
     ) as MatrixRow
 
   // Deductible real estate loss from 8582, as a negative number
-  l22 = (): MatrixRow =>
-    this.f1040.f8582?.deductibleRealEstateLossAfterLimitation() ?? [
-      undefined,
-      undefined,
-      undefined
-    ]
+  l22 = (): MatrixRow => {
+    const losses = this.deductibleLosses()
+    return [0, 1, 2].map((i) => losses.at(3 * this.page + i)) as MatrixRow
+  }
 
-  l23a = (): number => sumFields(this.l3())
-  l23b = (): number => sumFields(this.l4())
-  l23c = (): number => sumFields(this.l12())
-  l23d = (): number => sumFields(this.l18())
-  l23e = (): number => sumFields(this.l20())
+  // Lines 23a-26 total every Schedule E's columns.
+  l23a = (): number => _.sum(this.rents())
+  l23b = (): number => _.sum(this.royalties())
+  l23c = (): number => _.sum(this.expensesOf('mortgage'))
+  l23d = (): number => _.sum(this.expensesOf('depreciation'))
+  l23e = (): number => _.sum(this.totalExpenses())
 
-  rentalNet = (): MatrixRow =>
-    _.zipWith(this.l3(), this.l20(), (x, y) => (x ?? 0) - (y ?? 0)) as MatrixRow
+  /** Rent less expenses for each property, in realEstate order. */
+  rentalNet = (): number[] => {
+    const rents = this.rents()
+    const expenses = this.totalExpenses()
+    return this.f1040.info.realEstate.map((_p, i) => rents[i] - expenses[i])
+  }
 
-  l24 = (): number =>
-    sumFields(this.l21().filter((x) => x !== undefined && x > 0))
+  l24 = (): number => _.sum(this.netIncome().filter((x) => x > 0))
 
   // TODO: Royalty losses
-  l25 = (): number => sumFields(this.l22())
+  l25 = (): number => sumFields(this.deductibleLosses())
 
   /**
    * Passive loss allowed for each K-1, as a negative amount or zero
@@ -283,7 +340,7 @@ export default class ScheduleE extends F1040Attachment {
       ...Array<undefined>(5 * Math.max(0, 4 - k1s.length)).fill(undefined)
     )
 
-    return [
+    const partI: Field[] = [
       this.f1040.namesString(),
       this.f1040.info.taxPayer.primaryPerson.ssid,
       false,
@@ -311,7 +368,9 @@ export default class ScheduleE extends F1040Attachment {
       ...this.l19().flat(),
       ...this.l20(),
       ...this.l21(),
-      ...this.l22(),
+      ...this.l22()
+    ]
+    const rest: Field[] = [
       this.l23a(),
       this.l23b(),
       this.l23c(),
@@ -357,6 +416,8 @@ export default class ScheduleE extends F1040Attachment {
       undefined,
       undefined
     ]
+    // Only the first Schedule E has lines 23a-26 and page 2.
+    return [...partI, ...rest.map((f) => (this.page === 0 ? f : undefined))]
   }
 
   fillInstructions = (): FillInstructions => {
@@ -419,7 +480,7 @@ export default class ScheduleE extends F1040Attachment {
     const [k1a, k1b, k1c, k1d] = [0, 1, 2, 3].map(k1InfoRow)
     const [ki0, ki1, ki2, ki3] = [0, 1, 2, 3].map(k1IncomeRow)
 
-    return [
+    const partI: FillInstructions = [
       // Page 1 header
       text('topmostSubform[0].Page1[0].f1_1[0]', this.f1040.namesString()),
       text(
@@ -762,7 +823,9 @@ export default class ScheduleE extends F1040Attachment {
       text(
         'topmostSubform[0].Page1[0].Table_Expenses[0].Line22[0].f1_76[0]',
         l22[2]
-      ),
+      )
+    ]
+    const rest: FillInstructions = [
       // Lines 23-26 summary totals
       text('topmostSubform[0].Page1[0].f1_77[0]', this.l23a()),
       text('topmostSubform[0].Page1[0].f1_78[0]', this.l23b()),
@@ -1066,6 +1129,12 @@ export default class ScheduleE extends F1040Attachment {
         undefined
       ),
       text('topmostSubform[0].Page2[0].f2_80[0]', undefined)
+    ]
+    // Only the first Schedule E has lines 23a-26 and page 2.
+    if (this.page === 0) return [...partI, ...rest]
+    return [
+      ...partI,
+      ...rest.map((f): FillInstruction => ({ ...f, value: undefined }))
     ]
   }
 }

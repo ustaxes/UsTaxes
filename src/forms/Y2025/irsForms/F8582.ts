@@ -1,6 +1,5 @@
 import _ from 'lodash'
 import { FilingStatus } from 'ustaxes/core/data'
-import type { MatrixRow } from './ScheduleE'
 import F1040Attachment from './F1040Attachment'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 
@@ -28,7 +27,10 @@ export type PassiveActivityPart = 'IV' | 'V'
 export interface PassiveActivity {
   name: string
   part: PassiveActivityPart
-  /** A Schedule E property column or a K-1, by index. */
+  /**
+   * A property (index into info.realEstate) or a K-1 (index into Schedule
+   * E's k1s()).
+   */
   source: 'rental' | 'k1'
   index: number
   /**
@@ -112,7 +114,7 @@ export default class F8582 extends F1040Attachment {
     this.f1040.info.taxPayer.filingStatus !== FilingStatus.MFS
 
   /**
-   * Schedule E Part I properties, one per column (A-C). Only passive income
+   * Schedule E Part I properties, one per column. Only passive income
    * is counted:
    * - A dwelling the taxpayer also used as a home (Schedule E's
    *   propertyUseTest fails) isn't a passive activity (Form 8582
@@ -127,7 +129,7 @@ export default class F8582 extends F1040Attachment {
   rentalActivities = (): PassiveActivity[] => {
     const scheduleE = this.f1040.scheduleE
     const net = scheduleE.rentalNet()
-    return this.f1040.info.realEstate.slice(0, 3).map((p, i) => {
+    return this.f1040.info.realEstate.map((p, i) => {
       const usedAsHome = !scheduleE.propertyUseTest(p)
       const propertyNet = net[i] ?? 0
       return {
@@ -326,17 +328,20 @@ export default class F8582 extends F1040Attachment {
   }
 
   /**
-   * Allowed loss for each Schedule E property column, as a negative amount
-   * (Schedule E line 22). Includes prior-year losses allowed this year.
+   * Allowed loss for each property, in realEstate order, as a negative
+   * amount (Schedule E line 22), or undefined if none. Includes prior-year
+   * losses allowed this year.
    */
-  deductibleRealEstateLossAfterLimitation = (): MatrixRow => {
-    const row: MatrixRow = [undefined, undefined, undefined]
+  deductibleRealEstateLossAfterLimitation = (): (number | undefined)[] => {
+    const losses: (number | undefined)[] = this.f1040.info.realEstate.map(
+      () => undefined
+    )
     this.results()
       .filter((r) => r.source === 'rental' && r.allowedLoss > 0)
       .forEach((r) => {
-        row[r.index] = -r.allowedLoss
+        losses[r.index] = -r.allowedLoss
       })
-    return row
+    return losses
   }
 
   /**

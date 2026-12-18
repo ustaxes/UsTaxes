@@ -445,6 +445,54 @@ describe('Form 8582 passive activity loss limitations (2025)', () => {
     expect(scheduleE.l26()).toBe(5000)
   })
 
+  it('puts royalties on a second Schedule E after three properties', () => {
+    const f1040 = makeReturn(
+      50000,
+      [rental('A', 10000, 20000), rental('B', 5000, 1000), rental('C', 0, 0)],
+      [],
+      { otherIncome: { royaltyIncome: 15000 } }
+    )
+    const scheduleE = f1040.scheduleE
+    expect(scheduleE.l4()).toEqual([undefined, undefined, undefined])
+    expect(scheduleE.l22()).toEqual([-10000, undefined, undefined])
+    const copies = scheduleE.copies()
+    expect(copies).toHaveLength(1)
+    expect(copies[0].l4()).toEqual([15000, undefined, undefined])
+    expect(copies[0].propertyTypeCode(0)).toBe(6)
+    expect(copies[0].l22()).toEqual([undefined, undefined, undefined])
+    // Lines 23a-26 total both Schedules E, on the first one only.
+    expect(scheduleE.l23a()).toBe(15000)
+    expect(scheduleE.l23b()).toBe(15000)
+    expect(scheduleE.l24()).toBe(4000 + 15000)
+    expect(scheduleE.l26()).toBe(4000 + 15000 - 10000)
+    expect(f1040.schedules().filter((f) => f.tag === 'f1040se')).toHaveLength(2)
+    const copyFields = copies[0].fillInstructions()
+    expect(
+      copyFields.find((f) => f.name === 'topmostSubform[0].Page1[0].f1_77[0]')
+        ?.value
+    ).toBeUndefined()
+    expect(copies[0].fields()).toHaveLength(scheduleE.fields().length)
+  })
+
+  it("limits a fourth property's loss and carries it forward", () => {
+    const f1040 = makeReturn(150000, [
+      rental('A', 1000, 0),
+      rental('B', 1000, 0),
+      rental('C', 1000, 0),
+      rental('D', 0, 5000)
+    ])
+    const copies = f1040.scheduleE.copies()
+    expect(copies).toHaveLength(1)
+    expect(copies[0].l3()).toEqual([undefined, undefined, undefined])
+    expect(copies[0].l21()).toEqual([-5000, 0, 0])
+    // Passive income from A-C absorbs $3,000 of D's loss.
+    expect(copies[0].l22()).toEqual([-3000, undefined, undefined])
+    expect(f1040.scheduleE.l26()).toBe(0)
+    expect(f1040.f8582?.unallowedLossCarryforward()).toEqual([
+      { name: 'D', amount: 2000 }
+    ])
+  })
+
   it('never allows more than line 11 or less than zero', async () => {
     await fc.assert(
       testKit.with1040Property((forms): Promise<void> => {
