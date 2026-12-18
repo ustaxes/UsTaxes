@@ -58,6 +58,18 @@ const makeReturn = (extra: Partial<ValidatedInformation> = {}): F1040 =>
     []
   )
 
+// Exercising incentive stock options adds a $100,000 adjustment on Form 6251
+// line 2i, so there is AMT.
+const isoExercise: ValidatedInformation['f3921s'] = [
+  {
+    name: 'Stock Option',
+    personRole: PersonRole.PRIMARY,
+    exercisePricePerShare: 1,
+    fmv: 101,
+    numShares: 1000
+  }
+]
+
 describe('Negative AGI (2025)', () => {
   it('lets Form 1040 line 11 be negative while line 15 stays at zero', () => {
     const f1040 = makeReturn()
@@ -92,7 +104,8 @@ describe('Negative AGI (2025)', () => {
 
   it('uses zero household income on Form 8962', () => {
     // 2025 Instructions for Form 8962, line 3: if the total is less than
-    // zero, enter -0-. The PTC is then the full SLCSP amount.
+    // zero, enter -0-. A negative contribution would push the credit above
+    // the SLCSP.
     const f1040 = makeReturn({
       marketplace1095As: [
         {
@@ -103,7 +116,12 @@ describe('Negative AGI (2025)', () => {
       ]
     })
     expect(f1040.f8962.contributionAmount()).toBe(0)
-    expect(f1040.f8962.allowablePtc()).toBe(9600)
+    // Only check the SLCSP cap, not the amount. Household income below 100%
+    // of the federal poverty line with no advance payments usually means no
+    // PTC at all, and F8962 doesn't apply that test yet.
+    expect(f1040.f8962.allowablePtc()).toBeLessThanOrEqual(
+      f1040.f8962.annualSlcsp()
+    )
   })
 
   it('uses the 35% Form 2441 rate', () => {
@@ -111,18 +129,22 @@ describe('Negative AGI (2025)', () => {
     // the credit to offset. Qualifying expenses are limited to the $1,000 of
     // earned income, and AGI below $15,000 gives the 35% rate.
     const f1040 = makeReturn({
-      f3921s: [
-        {
-          name: 'Stock Option',
-          personRole: PersonRole.PRIMARY,
-          exercisePricePerShare: 1,
-          fmv: 101,
-          numShares: 1000
-        }
-      ],
+      f3921s: isoExercise,
       dependentCareExpenses: { qualifyingPersonCount: 1, totalExpenses: 3000 }
     })
     expect(f1040.l17() ?? 0).toBeGreaterThan(350)
     expect(f1040.f2441.credit()).toBe(350)
+  })
+
+  it('carries the negative AGI into Form 6251 line 1b', () => {
+    // Line 1a is the $15,750 standard deduction. Line 1b subtracts it from
+    // AGI and, per the line 1b instructions, can be negative. Line 4 adds
+    // back the standard deduction (line 2a) and the stock option (line 2i).
+    const f1040 = makeReturn({ f3921s: isoExercise })
+    expect(f1040.f6251.l1a()).toBe(15750)
+    expect(f1040.f6251.l1b()).toBe(-17750)
+    expect(f1040.f6251.l2a()).toBe(15750)
+    expect(f1040.f6251.l2i()).toBe(100000)
+    expect(f1040.f6251.l4()).toBe(98000)
   })
 })
