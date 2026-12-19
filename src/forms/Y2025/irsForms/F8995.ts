@@ -2,7 +2,7 @@ import F1040Attachment from './F1040Attachment'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { FilingStatus } from 'ustaxes/core/data'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text } from 'ustaxes/core/pdfFiller'
+import { text, parenthesized } from 'ustaxes/core/pdfFiller'
 import { qualifiedBuisinessIncomeDeduction } from '../data/federal'
 
 export function getF8995PhaseOutIncome(filingStatus: FilingStatus): number {
@@ -175,11 +175,11 @@ export default class F8995 extends F1040Attachment {
         k1s[4]?.section199AQBI
       ),
       text('topmostSubform[0].Page1[0].Line2_ReadOrder[0].f1_18[0]', this.l2()),
-      text('topmostSubform[0].Page1[0].f1_19[0]', this.l3()),
+      parenthesized('topmostSubform[0].Page1[0].f1_19[0]', this.l3()),
       text('topmostSubform[0].Page1[0].f1_20[0]', this.l4()),
       text('topmostSubform[0].Page1[0].f1_21[0]', this.l5()),
       text('topmostSubform[0].Page1[0].Line6_ReadOrder[0].f1_22[0]', this.l6()),
-      text('topmostSubform[0].Page1[0].f1_23[0]', this.l7()),
+      parenthesized('topmostSubform[0].Page1[0].f1_23[0]', this.l7()),
       text('topmostSubform[0].Page1[0].f1_24[0]', this.l8()),
       text('topmostSubform[0].Page1[0].f1_25[0]', this.l9()),
       text('topmostSubform[0].Page1[0].f1_26[0]', this.l10()),
@@ -188,8 +188,8 @@ export default class F8995 extends F1040Attachment {
       text('topmostSubform[0].Page1[0].f1_29[0]', this.l13()),
       text('topmostSubform[0].Page1[0].f1_30[0]', this.l14()),
       text('topmostSubform[0].Page1[0].f1_31[0]', this.l15()),
-      text('topmostSubform[0].Page1[0].f1_32[0]', this.l16()),
-      text('topmostSubform[0].Page1[0].f1_33[0]', this.l17())
+      parenthesized('topmostSubform[0].Page1[0].f1_32[0]', this.l16()),
+      parenthesized('topmostSubform[0].Page1[0].f1_33[0]', this.l17())
     ]
   }
 }

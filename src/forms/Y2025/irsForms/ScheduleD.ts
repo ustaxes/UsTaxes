@@ -8,7 +8,7 @@ import type F8949 from './F8949'
 import F1040Attachment from './F1040Attachment'
 import type F1040 from './F1040'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized } from 'ustaxes/core/pdfFiller'
 import SDTaxWorksheet from './worksheets/SDTaxWorksheet'
 import QualDivAndCGWorksheet from './worksheets/SDQualifiedAndCapGains'
 export default class ScheduleD extends F1040Attachment {
@@ -419,7 +419,7 @@ export default class ScheduleD extends F1040Attachment {
     ),
     text('topmostSubform[0].Page1[0].f1_19[0]', this.l4()),
     text('topmostSubform[0].Page1[0].f1_20[0]', this.l5()),
-    text('topmostSubform[0].Page1[0].f1_21[0]', this.l6()),
+    parenthesized('topmostSubform[0].Page1[0].f1_21[0]', this.l6()),
     text('topmostSubform[0].Page1[0].f1_22[0]', this.l7()),
     text(
       'topmostSubform[0].Page1[0].Table_PartII[0].Row8a[0].f1_23[0]',
@@ -488,7 +488,7 @@ export default class ScheduleD extends F1040Attachment {
     text('topmostSubform[0].Page1[0].f1_39[0]', this.l11()),
     text('topmostSubform[0].Page1[0].f1_40[0]', this.l12()),
     text('topmostSubform[0].Page1[0].f1_41[0]', this.l13()),
-    text('topmostSubform[0].Page1[0].f1_42[0]', this.l14()),
+    parenthesized('topmostSubform[0].Page1[0].f1_42[0]', this.l14()),
     text('topmostSubform[0].Page1[0].f1_43[0]', this.l15()),
     text('topmostSubform[0].Page2[0].f2_1[0]', this.l16()),
     checkbox('topmostSubform[0].Page2[0].c2_1[0]', this.l17()),
@@ -497,7 +497,7 @@ export default class ScheduleD extends F1040Attachment {
     text('topmostSubform[0].Page2[0].f2_3[0]', this.l19()),
     checkbox('topmostSubform[0].Page2[0].c2_2[0]', this.l20() === true),
     checkbox('topmostSubform[0].Page2[0].c2_2[1]', this.l20() === false),
-    text('topmostSubform[0].Page2[0].f2_4[0]', this.l21()),
+    parenthesized('topmostSubform[0].Page2[0].f2_4[0]', this.l21()),
     checkbox('topmostSubform[0].Page2[0].c2_3[0]', this.l22() === true),
     checkbox('topmostSubform[0].Page2[0].c2_3[1]', this.l22() === false)
   ]

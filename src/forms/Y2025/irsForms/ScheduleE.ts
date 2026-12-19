@@ -10,7 +10,7 @@ import _ from 'lodash'
 import F1040Attachment from './F1040Attachment'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized } from 'ustaxes/core/pdfFiller'
 
 type Cell = number | undefined
 export type MatrixRow = [Cell, Cell, Cell]
@@ -740,15 +740,15 @@ export default class ScheduleE extends F1040Attachment {
         l21[2]
       ),
       // Line 22 - deductible rental real estate loss
-      text(
+      parenthesized(
         'topmostSubform[0].Page1[0].Table_Expenses[0].Line22[0].f1_74[0]',
         l22[0]
       ),
-      text(
+      parenthesized(
         'topmostSubform[0].Page1[0].Table_Expenses[0].Line22[0].f1_75[0]',
         l22[1]
       ),
-      text(
+      parenthesized(
         'topmostSubform[0].Page1[0].Table_Expenses[0].Line22[0].f1_76[0]',
         l22[2]
       ),
@@ -759,7 +759,7 @@ export default class ScheduleE extends F1040Attachment {
       text('topmostSubform[0].Page1[0].f1_80[0]', this.l23d()),
       text('topmostSubform[0].Page1[0].f1_81[0]', this.l23e()),
       text('topmostSubform[0].Page1[0].f1_82[0]', this.l24()),
-      text('topmostSubform[0].Page1[0].f1_83[0]', Math.abs(this.l25())),
+      parenthesized('topmostSubform[0].Page1[0].f1_83[0]', this.l25()),
       text('topmostSubform[0].Page1[0].f1_84[0]', displayNegPos(this.l26())),
       // Page 2 header
       text('topmostSubform[0].Page2[0].f2_1[0]', this.f1040.namesString()),
@@ -960,7 +960,7 @@ export default class ScheduleE extends F1040Attachment {
       text('topmostSubform[0].Page2[0].f2_44[0]', undefined),
       // Lines 30-32
       text('topmostSubform[0].Page2[0].f2_45[0]', this.l30()),
-      text('topmostSubform[0].Page2[0].f2_46[0]', this.l31()),
+      parenthesized('topmostSubform[0].Page2[0].f2_46[0]', this.l31()),
       text('topmostSubform[0].Page2[0].f2_47[0]', this.l32()),
       // Line 33 - S-corp totals (not implemented)
       text(
@@ -1022,7 +1022,7 @@ export default class ScheduleE extends F1040Attachment {
       text('topmostSubform[0].Page2[0].f2_67[0]', undefined),
       // Lines 35-36 (not implemented)
       text('topmostSubform[0].Page2[0].f2_68[0]', undefined),
-      text('topmostSubform[0].Page2[0].f2_69[0]', undefined),
+      parenthesized('topmostSubform[0].Page2[0].f2_69[0]', undefined),
       // Line 37 - real estate trust income/loss
       text('topmostSubform[0].Page2[0].f2_70[0]', this.l37()),
       // Line 38 - REMICs (not implemented)

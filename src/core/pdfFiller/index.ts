@@ -18,6 +18,22 @@ export const text = (
   value: string | number | undefined
 ): FillInstruction => ({ name, kind: 'text', value })
 
+/**
+ * Drop the sign of an amount the form prints inside parentheses. The
+ * parentheses already show the amount is subtracted.
+ */
+export const unsigned = (value: number | undefined): number | undefined =>
+  value === undefined ? undefined : Math.abs(value)
+
+/**
+ * A text field the form prints inside parentheses: fill the amount without
+ * its sign, so a negative line value doesn't print as "( -3000 )".
+ */
+export const parenthesized = (
+  name: string,
+  value: number | undefined
+): FillInstruction => text(name, unsigned(value))
+
 export const checkbox = (
   name: string,
   value: boolean | undefined

@@ -4,7 +4,7 @@ import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import { sumFields } from 'ustaxes/core/irsForms/util'
 import type F1040 from './F1040'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized } from 'ustaxes/core/pdfFiller'
 import { educatorExpenseLimit } from '../data/federal'
 
 export default class Schedule1 extends F1040Attachment {
@@ -338,10 +338,13 @@ export default class Schedule1 extends F1040Attachment {
       this.l7RepaidAmount()
     ),
     text('topmostSubform[0].Page1[0].f1_12[0]', this.l7()),
-    text('topmostSubform[0].Page1[0].Line8a_ReadOrder[0].f1_13[0]', this.l8a()),
+    parenthesized(
+      'topmostSubform[0].Page1[0].Line8a_ReadOrder[0].f1_13[0]',
+      this.l8a()
+    ),
     text('topmostSubform[0].Page1[0].f1_14[0]', this.l8b()),
     text('topmostSubform[0].Page1[0].f1_15[0]', this.l8c()),
-    text('topmostSubform[0].Page1[0].f1_16[0]', this.l8d()),
+    parenthesized('topmostSubform[0].Page1[0].f1_16[0]', this.l8d()),
     text('topmostSubform[0].Page1[0].f1_17[0]', this.l8e()),
     text('topmostSubform[0].Page1[0].f1_18[0]', this.l8f()),
     text('topmostSubform[0].Page1[0].f1_19[0]', this.l8g()),
@@ -356,7 +359,7 @@ export default class Schedule1 extends F1040Attachment {
     text('topmostSubform[0].Page1[0].f1_28[0]', this.l8p()),
     text('topmostSubform[0].Page1[0].f1_29[0]', this.l8q()),
     text('topmostSubform[0].Page1[0].f1_30[0]', this.l8r()),
-    text('topmostSubform[0].Page1[0].f1_31[0]', this.l8s()),
+    parenthesized('topmostSubform[0].Page1[0].f1_31[0]', this.l8s()),
     text('topmostSubform[0].Page1[0].f1_32[0]', this.l8t()),
     text('topmostSubform[0].Page1[0].f1_33[0]', this.l8u()),
     text('topmostSubform[0].Page1[0].f1_34[0]', this.l8v()),

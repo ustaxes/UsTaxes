@@ -28,6 +28,7 @@ const makeReturn = (otherIncome: OtherIncome): F1040 =>
 
 // 2025 Schedule 1 PDF fields, by the line their tooltip names.
 const field = {
+  l8a: 'topmostSubform[0].Page1[0].Line8a_ReadOrder[0].f1_13[0]', // Net operating loss
   l8d: 'topmostSubform[0].Page1[0].f1_16[0]', // Foreign earned income exclusion
   l8e: 'topmostSubform[0].Page1[0].f1_17[0]', // Income from Form 8853
   l8h: 'topmostSubform[0].Page1[0].f1_20[0]', // Jury duty pay
@@ -67,5 +68,16 @@ describe('Schedule 1 (2025)', () => {
     expect(pdf.get(field.l19a)).toBeUndefined()
     expect(f1040.schedule1.l26()).toBe(4000)
     expect(f1040.l10()).toBe(4000)
+  })
+
+  it('prints the net operating loss on line 8a without its sign', () => {
+    const f1040 = makeReturn({ netOperatingLoss: -5000 })
+    const pdf = new Map(
+      f1040.schedule1.fillInstructions().map((i) => [i.name, i.value])
+    )
+    // The form prints line 8a inside parentheses.
+    expect(pdf.get(field.l8a)).toBe(5000)
+    expect(f1040.schedule1.l8a()).toBe(-5000)
+    expect(f1040.schedule1.l9()).toBe(-5000)
   })
 })
