@@ -18,6 +18,15 @@ const expectTax = (status: FilingStatus, amount: number, tax: number) => {
   expect(computedTax).toEqual(tax)
 }
 
+// The Tax Table lists whole dollars, so these amounts aren't rounded here
+const expectTaxTableTax = (
+  status: FilingStatus,
+  amount: number,
+  tax: number
+) => {
+  expect(computeOrdinaryTax(status, amount)).toEqual(tax)
+}
+
 const expectTaxUnder100KRange = (
   status: FilingStatus,
   min: number,
@@ -26,11 +35,11 @@ const expectTaxUnder100KRange = (
 ) => {
   const diff = max - min
   const quarter = Math.round((diff / 4) * 100) / 100
-  expectTax(status, min, tax)
-  expectTax(status, min + quarter, tax)
-  expectTax(status, min + 2 * quarter, tax)
-  expectTax(status, min + 3 * quarter, tax)
-  expectTax(status, max, tax)
+  expectTaxTableTax(status, min, tax)
+  expectTaxTableTax(status, min + quarter, tax)
+  expectTaxTableTax(status, min + 2 * quarter, tax)
+  expectTaxTableTax(status, min + 3 * quarter, tax)
+  expectTaxTableTax(status, max, tax)
 }
 
 describe('Tax rates', () => {

@@ -49,6 +49,8 @@ const computeTax =
         }
       )
       .sum()
+      // Under $100,000 the Tax Table lists the tax rounded to whole dollars
+      .thru((tax) => (income < 100000 ? Math.round(tax) : tax))
       .value()
 
 export const computeOrdinaryTax = computeTax(

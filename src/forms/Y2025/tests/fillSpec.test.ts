@@ -165,11 +165,8 @@ describe('TY2025 Fill Spec — Islam return', () => {
     it('line 12e: standard deduction', () => expect(f1040.l12e()).toBe(15750))
     it('line 14: total deductions', () => expect(f1040.l14()).toBe(15750))
     it('line 15: taxable income', () => near(f1040.l15(), 47987.29))
-    it('line 16: tax ≈ 5518.50', () => {
-      const tax = f1040.l16() ?? 0
-      expect(tax).toBeGreaterThanOrEqual(5518)
-      expect(tax).toBeLessThanOrEqual(5519)
-    })
+    it('line 16: tax from the Tax Table = 5519', () =>
+      expect(f1040.l16()).toBe(5519))
     it('line 17: Sch 2 line 3 = 0', () => expect(f1040.l17()).toBe(0))
     it('line 18 = 16 + 17', () => {
       near(f1040.l18(), (f1040.l16() ?? 0) + (f1040.l17() ?? 0))
@@ -182,7 +179,7 @@ describe('TY2025 Fill Spec — Islam return', () => {
     it('line 25a: W-2 withholding', () => near(f1040.l25a(), 8567.39))
     it('line 25d: total withholding', () => near(f1040.l25d(), 8567.39))
     it('line 33: total payments', () => near(f1040.l33(), 8567.39))
-    it('line 34: overpaid', () => near(f1040.l34(), 3048.89))
+    it('line 34: overpaid', () => near(f1040.l34(), 3048.39))
   })
 
   describe('Schedule B — Interest and Dividends', () => {
