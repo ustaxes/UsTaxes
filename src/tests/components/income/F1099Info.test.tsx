@@ -2,7 +2,11 @@ import F1099Info from 'ustaxes/components/income/F1099Info'
 import { fireEvent, screen, waitFor, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import type { InfoStore } from 'ustaxes/redux/store'
-import { createStoreUnpersisted } from 'ustaxes/redux/store'
+import {
+  createStoreUnpersisted,
+  createWholeStoreUnpersisted
+} from 'ustaxes/redux/store'
+import { blankYearTaxesState } from 'ustaxes/redux'
 import { PagerButtons, PagerContext } from 'ustaxes/components/pager'
 import type { Information, IncomeW2 } from 'ustaxes/core/data'
 import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
@@ -277,6 +281,40 @@ describe('F1099Info', () => {
             .f1099s.map((f) => f.form)
         ).toEqual([{ income: 500 }])
       )
+    })
+
+    it('hides box 8 and box 12 before 2025', async () => {
+      const store = createWholeStoreUnpersisted({
+        ...blankYearTaxesState,
+        Y2024: testInformationState,
+        activeYear: 'Y2024'
+      })
+      renderWithProviders(
+        <Provider store={store}>
+          <PagerContext.Provider
+            value={{ onAdvance: jest.fn(), navButtons: <PagerButtons /> }}
+          >
+            <F1099Info />
+          </PagerContext.Provider>
+        </Provider>
+      )
+
+      userEvent.click(screen.getByText('Add'))
+      act(() => {
+        fireEvent.change(screen.getByLabelText('Form Type'), {
+          target: { value: Income1099Type.INT }
+        })
+      })
+      await screen.findByLabelText(/Interest Income/)
+      expect(screen.queryByLabelText(/Tax-exempt interest/)).toBeNull()
+
+      act(() => {
+        fireEvent.change(screen.getByLabelText('Form Type'), {
+          target: { value: Income1099Type.DIV }
+        })
+      })
+      await screen.findByLabelText(/Total Dividends/)
+      expect(screen.queryByLabelText(/Exempt-interest dividends/)).toBeNull()
     })
   })
 })

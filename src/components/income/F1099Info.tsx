@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom'
 import Alert from '@material-ui/lab/Alert'
 import { useForm, FormProvider } from 'react-hook-form'
 import { Icon, Grid } from '@material-ui/core'
-import type { TaxesState } from 'ustaxes/redux'
+import { useSelector as useYearsSelector } from 'react-redux'
+import type { TaxesState, YearsTaxesState } from 'ustaxes/redux'
 import { useDispatch, useSelector } from 'ustaxes/redux'
 import { add1099, edit1099, remove1099 } from 'ustaxes/redux/actions'
 import { usePager } from 'ustaxes/components/pager'
@@ -13,7 +14,8 @@ import {
   PersonRole,
   Income1099Type,
   PlanType1099,
-  PlanType1099Texts
+  PlanType1099Texts,
+  TaxYears
 } from 'ustaxes/core/data'
 import {
   Currency,
@@ -266,6 +268,11 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
 
 export default function F1099Info(): ReactElement {
   const f1099s = useSelector((state: TaxesState) => state.information.f1099s)
+  const activeYear = useYearsSelector(
+    (state: YearsTaxesState) => state.activeYear
+  )
+  // Only Y2025 reads box 8 and box 12 into Form 1040 line 2a.
+  const showTaxExemptInterest = TaxYears[activeYear] >= TaxYears.Y2025
 
   const defaultValues = blankUserInput
 
@@ -311,12 +318,14 @@ export default function F1099Info(): ReactElement {
         patternConfig={Patterns.currency}
         name="interest"
       />
-      <LabeledInput
-        label={boxLabel('8', 'Tax-exempt interest')}
-        patternConfig={Patterns.currency}
-        name="taxExemptInterest"
-        required={false}
-      />
+      {showTaxExemptInterest && (
+        <LabeledInput
+          label={boxLabel('8', 'Tax-exempt interest')}
+          patternConfig={Patterns.currency}
+          name="taxExemptInterest"
+          required={false}
+        />
+      )}
     </Grid>
   )
 
@@ -372,12 +381,14 @@ export default function F1099Info(): ReactElement {
         patternConfig={Patterns.currency}
         name="totalCapitalGainsDistributions"
       />
-      <LabeledInput
-        label={boxLabel('12', 'Exempt-interest dividends')}
-        patternConfig={Patterns.currency}
-        name="exemptInterestDividends"
-        required={false}
-      />
+      {showTaxExemptInterest && (
+        <LabeledInput
+          label={boxLabel('12', 'Exempt-interest dividends')}
+          patternConfig={Patterns.currency}
+          name="exemptInterestDividends"
+          required={false}
+        />
+      )}
     </Grid>
   )
 
