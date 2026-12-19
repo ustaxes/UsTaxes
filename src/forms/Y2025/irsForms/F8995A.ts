@@ -5,7 +5,7 @@ import type { ScheduleK1Form1065 } from 'ustaxes/core/data'
 import { FilingStatus } from 'ustaxes/core/data'
 import { sumFields } from 'ustaxes/core/irsForms/util'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized } from 'ustaxes/core/pdfFiller'
 
 function ifNumber(
   num: number | undefined,
@@ -702,7 +702,10 @@ export default class F8995A extends F8995 {
       ),
       text('topmostSubform[0].Page2[0].f2_36[0]', this.firstCopy(this.l27())),
       text('topmostSubform[0].Page2[0].f2_37[0]', this.firstCopy(this.l28())),
-      text('topmostSubform[0].Page2[0].f2_38[0]', this.firstCopy(this.l29())),
+      parenthesized(
+        'topmostSubform[0].Page2[0].f2_38[0]',
+        this.firstCopy(this.l29())
+      ),
       text('topmostSubform[0].Page2[0].f2_39[0]', this.firstCopy(this.l30())),
       text('topmostSubform[0].Page2[0].f2_40[0]', this.firstCopy(this.l31())),
       text('topmostSubform[0].Page2[0].f2_41[0]', this.firstCopy(this.l32())),
@@ -713,7 +716,10 @@ export default class F8995A extends F8995 {
       text('topmostSubform[0].Page2[0].f2_46[0]', this.firstCopy(this.l37())),
       text('topmostSubform[0].Page2[0].f2_47[0]', this.firstCopy(this.l38())),
       text('topmostSubform[0].Page2[0].f2_48[0]', this.firstCopy(this.l39())),
-      text('topmostSubform[0].Page2[0].f2_49[0]', this.firstCopy(this.l40()))
+      parenthesized(
+        'topmostSubform[0].Page2[0].f2_49[0]',
+        this.firstCopy(this.l40())
+      )
     ]
   }
 }
