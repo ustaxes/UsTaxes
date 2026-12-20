@@ -1,6 +1,7 @@
 import { commonTests } from '.'
 import type Schedule8812 from '../irsForms/Schedule8812'
 import F1040 from '../irsForms/F1040'
+import F2555 from '../irsForms/F2555'
 import type { Dependent, IncomeW2 } from 'ustaxes/core/data'
 import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
@@ -138,5 +139,136 @@ describe('Schedule 8812 Part II-A (2025)', () => {
     expect(low.l19Yes).toBe(false)
     expect(low.l19No).toBe(true)
     expect(low.l20).toBe(0)
+  })
+})
+
+describe('Schedule 8812 with Form 2555 (2025)', () => {
+  const with2555 = (f1040: F1040): F1040 => {
+    f1040.f2555 = new F2555(f1040)
+    return f1040
+  }
+
+  it('enters zero on line 27 in place of the Part II-A amount', () => {
+    expect(mfsReturn(4000, 1).schedule8812.l27()).toBe(225)
+    const f1040 = with2555(mfsReturn(4000, 1))
+    const s8812 = f1040.schedule8812
+    expect(s8812.isNeeded()).toBe(true)
+    expect(s8812.part2a().allowed).toBe(false)
+    expect(s8812.part2a().l16a).toBeUndefined()
+    expect(s8812.l27()).toBe(0)
+    expect(f1040.l28()).toBe(0)
+  })
+
+  it('enters zero on line 27 in place of the Part II-B amount', () => {
+    expect(mfsReturn(4000, 3).schedule8812.l27()).toBe(306)
+    const s8812 = with2555(mfsReturn(4000, 3)).schedule8812
+    expect(s8812.part2b().allowed).toBe(false)
+    expect(s8812.part2b().l21).toBeUndefined()
+    expect(s8812.l27()).toBe(0)
+  })
+
+  it('leaves the nonrefundable credit on line 14 unchanged', () => {
+    // Wages of $20,000 leave some tax, so the credit is split between
+    // line 14 (nonrefundable) and line 27 (refundable).
+    const without = mfsReturn(20000, 1)
+    const withForm = with2555(mfsReturn(20000, 1))
+    expect(without.schedule8812.l14()).toBeGreaterThan(0)
+    expect(without.schedule8812.l27()).toBeGreaterThan(0)
+    expect(withForm.schedule8812.l14()).toBe(without.schedule8812.l14())
+    expect(withForm.l19()).toBe(without.l19())
+    expect(withForm.schedule8812.l27()).toBe(0)
+  })
+})
+
+describe('Other dependent credit (2025)', () => {
+  const singleWithDependent = (
+    birthDate: string,
+    qualifyingInfo?: { numberOfMonths: number; isStudent: boolean },
+    relationship = 'son'
+  ): F1040 => {
+    const dep: Dependent = {
+      firstName: 'Dep',
+      lastName: 'One',
+      ssid: '222222222',
+      role: PersonRole.DEPENDENT,
+      isBlind: false,
+      dateOfBirth: new Date(birthDate),
+      relationship,
+      qualifyingInfo
+    }
+    const w2: IncomeW2 = {
+      employer: { EIN: '111111111', employerName: 'employer' },
+      personRole: PersonRole.PRIMARY,
+      occupation: 'occupation',
+      state: 'AL',
+      income: 40000,
+      medicareIncome: 40000,
+      fedWithholding: 0,
+      ssWages: 40000,
+      ssWithholding: 2480,
+      medicareWithholding: 580,
+      stateWages: 40000,
+      stateWithholding: 0
+    }
+    return new F1040(
+      {
+        ...blankState,
+        w2s: [w2],
+        taxPayer: {
+          filingStatus: FilingStatus.S,
+          primaryPerson: {
+            address: { address: '1 Main St', city: 'city', state: 'AL' },
+            firstName: 'Test',
+            lastName: 'Payer',
+            isTaxpayerDependent: false,
+            isBlind: false,
+            ssid: '111111111',
+            role: PersonRole.PRIMARY,
+            dateOfBirth: new Date('1980-06-01')
+          },
+          dependents: [dep]
+        }
+      },
+      []
+    )
+  }
+
+  it('gives a 20-year-old student the credit for other dependents', () => {
+    const f1040 = singleWithDependent('2005-06-15', {
+      numberOfMonths: 12,
+      isStudent: true
+    })
+    const dep = f1040.info.taxPayer.dependents[0]
+    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(true)
+    expect(f1040._depField(20)).toBe(true)
+    expect(f1040._otherDepField(9)).toBe(true)
+    expect(f1040.schedule8812.isNeeded()).toBe(true)
+    expect(f1040.schedule8812.l6()).toBe(1)
+    expect(f1040.l19()).toBe(500)
+  })
+
+  it('gives a 20-year-old non-student the credit for other dependents', () => {
+    const f1040 = singleWithDependent('2005-06-15', {
+      numberOfMonths: 12,
+      isStudent: false
+    })
+    const dep = f1040.info.taxPayer.dependents[0]
+    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(true)
+    expect(f1040._depField(20)).toBe(true)
+    expect(f1040._otherDepField(9)).toBe(true)
+    expect(f1040.schedule8812.isNeeded()).toBe(true)
+    expect(f1040.schedule8812.l6()).toBe(1)
+    expect(f1040.l19()).toBe(500)
+  })
+
+  it('gives a dependent parent without qualifyingInfo the credit for other dependents', () => {
+    const f1040 = singleWithDependent('1955-06-15', undefined, 'parent')
+    const dep = f1040.info.taxPayer.dependents[0]
+    expect(f1040.qualifyingDependents.qualifiesOther(dep)).toBe(true)
+    expect(f1040._depField(20)).toBe(true)
+    expect(f1040._otherDepField(9)).toBe(true)
+    expect(f1040.schedule8812.isNeeded()).toBe(true)
+    expect(f1040.schedule8812.l6()).toBe(1)
+    expect(f1040.l19()).toBe(500)
   })
 })

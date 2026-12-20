@@ -38,7 +38,6 @@ export default class ScheduleEIC extends F1040Attachment {
   tag: FormTag = 'f1040sei'
   sequenceIndex = 43
   pub596Worksheet1: Pub596Worksheet1
-  investmentIncomeLimit = federal.EIC.maxInvestmentIncome
 
   constructor(f1040: F1040) {
     super(f1040)
@@ -354,11 +353,28 @@ export default class ScheduleEIC extends F1040Attachment {
     )
   }
 
+  bornThisYear = (d: Dependent): boolean =>
+    d.dateOfBirth.getFullYear() === federal.CURRENT_YEAR
+
+  // EIC qualifying child residency test (2025 Instructions for Form 1040,
+  // line 27, Rule 8; Pub. 596): the child lived with you for more than half
+  // of the year. A child born during the year passes if your home was the
+  // child's home for more than half the time they were alive.
+  // TODO: a child who died during the year gets the same treatment.
+  meetsResidencyTest = (d: Dependent): boolean => {
+    const months = d.qualifyingInfo?.numberOfMonths ?? 0
+    if (this.bornThisYear(d)) {
+      const monthsAlive = 12 - d.dateOfBirth.getMonth()
+      return months * 2 > monthsAlive
+    }
+    return months > 6
+  }
+
   // Schedule EIC lists at most 3 children; the credit is the same for 3 or
   // more. Children are listed in the order they were entered.
   qualifyingDependents = (): Dependent[] =>
     this.f1040.info.taxPayer.dependents
-      .filter((d) => this.meetsAgeTest(d))
+      .filter((d) => this.meetsAgeTest(d) && this.meetsResidencyTest(d))
       .slice(0, 3)
 
   qualifyingDependentsFilled = (): Array<Dependent | undefined> => {
@@ -388,16 +404,26 @@ export default class ScheduleEIC extends F1040Attachment {
       return [undefined, undefined, undefined, undefined]
     })
 
-  // EIC line 4a: Not handling case of child older than taxpayer
+  // EIC line 4a: "Was the child under age 24 at the end of 2025, a student,
+  // and younger than you?" Line 3 says to skip lines 4a and 4b for a child
+  // born after 2006 (under 19), so those are left blank.
+  // TODO: "younger than you (or your spouse, if filing jointly)" is assumed
+  // on both lines 3 and 4a.
   ageFields = (): Array<boolean | undefined> =>
-    this.years().flatMap((year) => {
-      if (year !== undefined) {
-        const qualifies =
-          this.f1040.qualifyingDependents.ageAtYearEnd(year) <
-          federal.QualifyingDependents.qualifyingStudentMaxAge
-        return [qualifies, !qualifies]
+    this.qualifyingDependentsFilled().flatMap((d) => {
+      if (d === undefined) {
+        return [undefined, undefined]
       }
-      return [undefined, undefined]
+      const age = this.f1040.qualifyingDependents.ageAtYearEnd(
+        d.dateOfBirth.getFullYear()
+      )
+      if (age < federal.QualifyingDependents.qualifyingDependentMaxAge) {
+        return [undefined, undefined]
+      }
+      const qualifies =
+        (d.qualifyingInfo?.isStudent ?? false) &&
+        age < federal.QualifyingDependents.qualifyingStudentMaxAge
+      return [qualifies, !qualifies]
     })
 
   // TODO: disability
@@ -418,9 +444,12 @@ export default class ScheduleEIC extends F1040Attachment {
   relationships = (): Array<string | undefined> =>
     this.qualifyingDependentsFilled().map((d) => d?.relationship)
 
-  // Line 6
+  // Line 6: for a child born during the year who meets the residency test,
+  // the instructions say to enter 12.
   numberMonths = (): Array<number | undefined> =>
-    this.qualifyingDependents().map((d) => d.qualifyingInfo?.numberOfMonths)
+    this.qualifyingDependents().map((d) =>
+      this.bornThisYear(d) ? 12 : d.qualifyingInfo?.numberOfMonths
+    )
 
   fields = (): Field[] => [
     this.f1040.namesString(),

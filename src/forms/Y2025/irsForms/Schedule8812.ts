@@ -78,7 +78,10 @@ export default class Schedule8812 extends F1040Attachment {
   // Number of other dependents, including any qualifying children, who are not under age 18 or who do not have the required SSN. Do not include yourself, your spouse,
   // or anyone who is not a US citizen/national/resident alien,
   // or do not have the required SSN.
-  l6 = (): number => this.f1040.info.taxPayer.dependents.length - this.l4()
+  l6 = (): number =>
+    this.f1040.info.taxPayer.dependents.filter((dep) =>
+      this.f1040.qualifyingDependents.qualifiesOther(dep)
+    ).length
 
   l7 = (): number => this.l6() * 500
 
@@ -109,8 +112,6 @@ export default class Schedule8812 extends F1040Attachment {
     const wsl1 = this.f1040.l18()
     const s3 = this.f1040.schedule3
     // Line 2: Schedule 3 lines 1, 2, 3, 4, 5b, 6d, 6f, 6l and 6m.
-    // Schedule R (elderly or disabled credit, line 6d on the form) is
-    // currently carried on l6b in this codebase, so add it explicitly.
     const wsl2 = sumFields([
       s3.l1(),
       s3.l2(),
@@ -120,8 +121,7 @@ export default class Schedule8812 extends F1040Attachment {
       s3.l6d(),
       s3.l6f(),
       s3.l6l(),
-      s3.l6m(),
-      this.f1040.scheduleR?.l22()
+      s3.l6m()
     ])
     const wsl3 = wsl1 - wsl2
     const wsl4 = this.creditLimitWorksheetB() ?? 0
@@ -175,6 +175,10 @@ export default class Schedule8812 extends F1040Attachment {
   }
 
   part2a = (): Part2a => {
+    // If you file Form 2555, you cannot claim the additional child tax
+    // credit (IRC 24(d)(3); Schedule 8812 instructions, Part II-A).
+    if (this.f1040.f2555 !== undefined) return { allowed: false }
+
     const l16a = Math.max(0, this.l12() - this.l14())
     const l16bdeps = this.l4()
 
@@ -271,8 +275,12 @@ export default class Schedule8812 extends F1040Attachment {
     }
   }
 
-  l27 = (): number | undefined =>
-    this.l12no() ? 0 : (this.part2a().toLine27 ?? this.part2b().toLine27)
+  l27 = (): number | undefined => {
+    if (this.l12no()) return 0
+    const part2a = this.part2a()
+    if (!part2a.allowed) return 0
+    return part2a.toLine27 ?? this.part2b().toLine27
+  }
 
   fields = (): Field[] => {
     const part2a = this.part2a()

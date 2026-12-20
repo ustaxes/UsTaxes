@@ -72,7 +72,10 @@ const asPrimaryPerson = (formData: TaxPayerUserForm): PrimaryPerson<string> => {
     throw new Error('Called with undefined date of birth')
   }
   return {
-    address: formData.address,
+    // Hidden foreign fields keep their values after the box is unchecked
+    address: formData.isForeignCountry
+      ? formData.address
+      : _.omit(formData.address, ['foreignCountry', 'province', 'postalCode']),
     firstName: formData.firstName,
     lastName: formData.lastName,
     ssid: formData.ssid.replace(/-/g, ''),

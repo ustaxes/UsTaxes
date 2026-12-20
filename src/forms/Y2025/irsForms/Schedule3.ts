@@ -44,16 +44,16 @@ export default class Schedule3 extends F1040Attachment {
     return credit > 0 ? credit : undefined
   }
   l6a = (): number | undefined => undefined // TODO: other credits
-  l6b = (): number | undefined => this.f1040.scheduleR?.l22()
+  l6b = (): number | undefined => undefined // TODO: other credits
   l6c = (): number | undefined => undefined // TODO: other credits
-  l6d = (): number | undefined => undefined // TODO: other credits
+  l6d = (): number | undefined => this.f1040.scheduleR?.l22()
   l6e = (): number | undefined => undefined // Reserved
   l6f = (): number | undefined => this.f1040.f8936?.l15() // TODO: other credits
   l6g = (): number | undefined => undefined // TODO: other credits
   l6h = (): number | undefined => undefined // TODO: other credits
   l6i = (): number | undefined => undefined // TODO: other credits
   l6j = (): number | undefined => undefined // TODO: other credits
-  l6k = (): number | undefined => this.f1040.f8910?.l15()
+  l6k = (): number | undefined => undefined // TODO: other credits
   l6l = (): number | undefined => undefined // TODO: other credits
   l6m = (): number | undefined => undefined // TODO: other credits
 

@@ -1,0 +1,272 @@
+{
+  "assets": [],
+  "Y2019": {
+    "f1099s": [],
+    "w2s": [],
+    "estimatedTaxes": [],
+    "realEstate": [],
+    "taxPayer": {
+      "dependents": []
+    },
+    "questions": {},
+    "f1098es": [],
+    "f3921s": [],
+    "scheduleK1Form1065s": [],
+    "stateResidencies": [],
+    "healthSavingsAccounts": [],
+    "credits": [],
+    "individualRetirementArrangements": []
+  },
+  "Y2020": {
+    "f1099s": [],
+    "w2s": [],
+    "estimatedTaxes": [],
+    "realEstate": [],
+    "taxPayer": {
+      "dependents": []
+    },
+    "questions": {},
+    "f1098es": [],
+    "f3921s": [],
+    "scheduleK1Form1065s": [],
+    "stateResidencies": [],
+    "healthSavingsAccounts": [],
+    "credits": [],
+    "individualRetirementArrangements": []
+  },
+  "Y2021": {
+    "f1099s": [],
+    "w2s": [],
+    "estimatedTaxes": [],
+    "realEstate": [],
+    "taxPayer": {
+      "dependents": []
+    },
+    "questions": {},
+    "f1098es": [],
+    "f3921s": [],
+    "scheduleK1Form1065s": [],
+    "stateResidencies": [],
+    "healthSavingsAccounts": [],
+    "credits": [],
+    "individualRetirementArrangements": []
+  },
+  "Y2022": {
+    "f1099s": [],
+    "w2s": [],
+    "estimatedTaxes": [],
+    "realEstate": [],
+    "taxPayer": {
+      "dependents": []
+    },
+    "questions": {},
+    "f1098es": [],
+    "f3921s": [],
+    "scheduleK1Form1065s": [],
+    "stateResidencies": [],
+    "healthSavingsAccounts": [],
+    "credits": [],
+    "individualRetirementArrangements": []
+  },
+  "Y2023": {
+    "f1099s": [],
+    "w2s": [],
+    "estimatedTaxes": [],
+    "realEstate": [],
+    "taxPayer": {
+      "dependents": []
+    },
+    "questions": {},
+    "f1098es": [],
+    "f3921s": [],
+    "scheduleK1Form1065s": [],
+    "stateResidencies": [],
+    "healthSavingsAccounts": [],
+    "credits": [],
+    "individualRetirementArrangements": []
+  },
+  "Y2024": {
+    "f1099s": [],
+    "w2s": [],
+    "estimatedTaxes": [],
+    "realEstate": [],
+    "taxPayer": {
+      "dependents": []
+    },
+    "questions": {},
+    "f1098es": [],
+    "f3921s": [],
+    "scheduleK1Form1065s": [],
+    "stateResidencies": [],
+    "healthSavingsAccounts": [],
+    "credits": [],
+    "individualRetirementArrangements": []
+  },
+  "Y2025": {
+    "f1099s": [
+      {
+        "payer": "Fifth Street Credit Union",
+        "type": "INT",
+        "personRole": "PRIMARY",
+        "form": {
+          "income": 38
+        }
+      }
+    ],
+    "w2s": [
+      {
+        "occupation": "Warehouse lead",
+        "employer": {
+          "EIN": "311234567",
+          "employerName": "Buckeye Logistics LLC",
+          "address": {
+            "address": "4100 Fisher Rd",
+            "city": "Columbus",
+            "state": "OH",
+            "zip": "43228"
+          }
+        },
+        "personRole": "PRIMARY",
+        "income": 34200,
+        "medicareIncome": 34200,
+        "ssWages": 34200,
+        "fedWithholding": 1150,
+        "ssWithholding": 2120.4,
+        "medicareWithholding": 495.9,
+        "state": "OH",
+        "stateWages": 34200,
+        "stateWithholding": 820
+      },
+      {
+        "occupation": "Pharmacy technician",
+        "employer": {
+          "EIN": "316543210",
+          "employerName": "Riverside Community Pharmacy",
+          "address": {
+            "address": "2250 N High St",
+            "city": "Columbus",
+            "state": "OH",
+            "zip": "43201"
+          }
+        },
+        "personRole": "SPOUSE",
+        "income": 9600,
+        "medicareIncome": 9600,
+        "ssWages": 9600,
+        "fedWithholding": 180,
+        "ssWithholding": 595.2,
+        "medicareWithholding": 139.2,
+        "state": "OH",
+        "stateWages": 9600,
+        "stateWithholding": 140
+      }
+    ],
+    "estimatedTaxes": [],
+    "realEstate": [],
+    "taxPayer": {
+      "filingStatus": "MFJ",
+      "contactPhoneNumber": "6145550142",
+      "contactEmail": "jordan.whitfield@example.com",
+      "primaryPerson": {
+        "firstName": "Jordan",
+        "lastName": "Whitfield",
+        "ssid": "400001234",
+        "role": "PRIMARY",
+        "isBlind": false,
+        "dateOfBirth": "1990-07-22T12:00:00.000Z",
+        "isTaxpayerDependent": false,
+        "address": {
+          "address": "1847 Hawthorne Ridge Dr",
+          "city": "Columbus",
+          "state": "OH",
+          "zip": "43229"
+        }
+      },
+      "spouse": {
+        "firstName": "Alicia",
+        "lastName": "Whitfield",
+        "ssid": "400005678",
+        "role": "SPOUSE",
+        "isBlind": false,
+        "dateOfBirth": "1992-03-03T12:00:00.000Z",
+        "isTaxpayerDependent": false
+      },
+      "dependents": [
+        {
+          "firstName": "Maya",
+          "lastName": "Whitfield",
+          "ssid": "400002345",
+          "role": "DEPENDENT",
+          "isBlind": false,
+          "dateOfBirth": "2016-09-14T12:00:00.000Z",
+          "relationship": "Daughter",
+          "qualifyingInfo": {
+            "numberOfMonths": 12,
+            "isStudent": false
+          }
+        },
+        {
+          "firstName": "Ellis",
+          "lastName": "Whitfield",
+          "ssid": "400003456",
+          "role": "DEPENDENT",
+          "isBlind": false,
+          "dateOfBirth": "2025-08-02T12:00:00.000Z",
+          "relationship": "Son",
+          "qualifyingInfo": {
+            "numberOfMonths": 5,
+            "isStudent": false
+          }
+        },
+        {
+          "firstName": "Theo",
+          "lastName": "Whitfield",
+          "ssid": "400004567",
+          "role": "DEPENDENT",
+          "isBlind": false,
+          "dateOfBirth": "2020-01-30T12:00:00.000Z",
+          "relationship": "Son",
+          "qualifyingInfo": {
+            "numberOfMonths": 12,
+            "isStudent": false
+          }
+        },
+        {
+          "firstName": "Gloria",
+          "lastName": "Whitfield",
+          "ssid": "400006789",
+          "role": "DEPENDENT",
+          "isBlind": true,
+          "dateOfBirth": "1955-05-10T12:00:00.000Z",
+          "relationship": "Mother",
+          "qualifyingInfo": {
+            "numberOfMonths": 12,
+            "isStudent": false
+          }
+        }
+      ]
+    },
+    "questions": {
+      "CRYPTO": false,
+      "FOREIGN_ACCOUNT_EXISTS": false,
+      "FOREIGN_TRUST_RELATIONSHIP": false
+    },
+    "f1098es": [],
+    "f3921s": [],
+    "scheduleK1Form1065s": [],
+    "stateResidencies": [
+      {
+        "state": "OH"
+      }
+    ],
+    "healthSavingsAccounts": [],
+    "credits": [],
+    "individualRetirementArrangements": [],
+    "refund": {
+      "routingNumber": "011000015",
+      "accountNumber": "000123456789",
+      "accountType": "checking"
+    }
+  },
+  "activeYear": "Y2025"
+}

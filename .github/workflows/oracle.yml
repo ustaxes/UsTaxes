@@ -1,0 +1,136 @@
+# Differential test of the Y2025 federal calculations against PolicyEngine-US
+# and Tax-Calculator (see oracle/README.md).
+#
+# The corpus run is advisory about UsTaxes: findings (exit 3) and, with
+# --strict, recorded issues that may be fixed (exit 4) raise a warning but
+# leave the job green. A harness failure fails the job: exit 5 (the runner
+# couldn't map an input or read a form line, an oracle returned an invalid
+# amount, or a field went unjudged where it wasn't before) or any other
+# non-zero exit (a crash, a broken engine install, a runner that won't
+# load). So do the harness's unit tests, type check and lint.
+#
+# On a pull request, GitHub tests the PR merged into master, so a PR that
+# hasn't changed can get a different result after master moves. The push
+# runs catch that on master itself. The weekly run catches what the path
+# filter can't see (type-only imports elsewhere in src/) and drift in the
+# unpinned environment (ubuntu-latest, the Node 24 and Python 3.12 patch
+# releases); a harness failure there fails the scheduled job, which GitHub
+# reports.
+name: Oracle
+on:
+  pull_request:
+    branches: [master]
+    paths: &paths
+      - 'src/core/**'
+      # Shared form modules (F1040Base, errors, ...) that Y2025 imports.
+      - 'src/forms/*.ts'
+      - 'src/forms/Y2025/**'
+      - 'oracle/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      # The lint step uses the repo's ESLint config.
+      - '.eslintrc*'
+      - '.eslintignore'
+      - '.github/workflows/oracle.yml'
+  push:
+    branches: [master]
+    paths: *paths
+  schedule:
+    - cron: '23 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a PR cancels its older run. Push, weekly and manual runs get
+# a group per event and branch, and a run in progress always finishes
+# (GitHub may still drop an older one that is only queued).
+concurrency:
+  group: oracle-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Type-check and lint the UsTaxes runner
+        run: |
+          npx tsc -p oracle
+          npx eslint --max-warnings=0 oracle/ustaxes_runner.ts
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: oracle/requirements.txt
+      - name: Install oracle engines
+        run: |
+          uv venv --python 3.12 oracle/.venv
+          uv pip install --python oracle/.venv/bin/python -r oracle/requirements.txt
+      - name: Test the harness
+        env:
+          # Fail instead of skipping the engine and runner tests.
+          ORACLE_REQUIRE_ENGINES: '1'
+          # UsTaxes values are checked below, advisory like the corpus.
+          ORACLE_SKIP_USTAXES_VALUES: '1'
+        run: oracle/.venv/bin/python -m unittest discover -s oracle
+      - name: Run 2025 corpus
+        run: |
+          set +e
+          oracle/.venv/bin/python oracle/run.py --year 2025 --strict
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            3) echo "::warning title=Oracle::Unexplained UsTaxes disagreements with the oracles. See the job summary or the oracle-report artifact." ;;
+            4) echo "::warning title=Oracle::Something recorded in oracle/expectations may be fixed (a known issue or waiver that matched nothing, a waived field that now matches the oracles, or an unjudged field that is now judged). See the job summary." ;;
+            5) echo "::error title=Oracle::The harness or an oracle failed on some returns (or a field went unjudged where it wasn't before). This is not a UsTaxes finding; see the job summary."
+               exit "$code" ;;
+            *) echo "::error title=Oracle::The oracle harness failed (exit $code); see this step's log."
+               exit "$code" ;;
+          esac
+      - name: Check UsTaxes against hand-computed returns
+        env:
+          ORACLE_REQUIRE_ENGINES: '1'
+        # Only assertion failures (UsTaxes differs from a hand-computed value)
+        # warn. An error, a skip or no tests at all is a harness failure.
+        run: |
+          set +e
+          oracle/.venv/bin/python - <<'PY'
+          import sys, unittest
+          sys.path.insert(0, "oracle")
+          suite = unittest.defaultTestLoader.loadTestsFromName("test_oracle.UsTaxesGoldenTest")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.errors or result.skipped or result.testsRun == 0:
+              sys.exit(2)
+          sys.exit(3 if result.failures else 0)
+          PY
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            3) echo "::warning title=Oracle::UsTaxes differs from a hand-computed return (UsTaxesGoldenTest). See this step's log." ;;
+            *) echo "::error title=Oracle::The hand-computed-return check couldn't run (exit $code); see this step's log."
+               exit "$code" ;;
+          esac
+      - name: Summarize report
+        if: always()
+        run: |
+          if [ -f oracle/out/report.md ]; then
+            cat oracle/out/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No oracle report was written; see the job log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-report
+          path: oracle/out/
+          if-no-files-found: ignore

@@ -6,7 +6,6 @@ import type { FormTag } from 'ustaxes/core/irsForms/Form'
 /**
  * Form 8910 — Alternative Motor Vehicle Credit.
  * Input via Information.credits[] with type CreditType.AlternativeMotorVehicle.
- * Flows to Schedule 3 line 6k.
  */
 export default class F8910 extends F1040Attachment {
   sequenceIndex = 40
