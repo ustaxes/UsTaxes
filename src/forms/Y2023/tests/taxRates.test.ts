@@ -47,6 +47,9 @@ describe('Tax rates', () => {
     // WARNING! Do not just change the year. Also update the CSV and expected tax amounts below!
     expect(CURRENT_YEAR).toEqual(2023)
   })
+  it('should keep the cents at $100,000 and over', () => {
+    expect(computeOrdinaryTax(FilingStatus.S, 100001)).toBeCloseTo(17400.24, 2)
+  })
   it('ordinary taxes for single status should be correct', async () => {
     const rows = await getTaxTable()
     rows.forEach(([min, lessThan, tax]) => {

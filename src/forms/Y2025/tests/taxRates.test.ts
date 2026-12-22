@@ -52,6 +52,9 @@ describe('Tax rates', () => {
     // $4,250-$4,300 row: 10% of the $4,275 midpoint is $427.50
     expect(computeOrdinaryTax(FilingStatus.S, 4250)).toEqual(428)
   })
+  it('should keep the cents at $100,000 and over', () => {
+    expect(computeOrdinaryTax(FilingStatus.S, 100001)).toBeCloseTo(16914.22, 2)
+  })
   it('ordinary taxes for single status should be correct', async () => {
     const rows = await getTaxTable()
     rows.forEach(([min, lessThan, tax]) => {

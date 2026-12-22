@@ -38,10 +38,10 @@ const rows: string[] = [
 
 for (const [min, lessThan] of buildRanges()) {
   const mid = (min + lessThan) / 2
-  const s = Math.round(computeOrdinaryTax(FilingStatus.S, mid))
-  const mfj = Math.round(computeOrdinaryTax(FilingStatus.MFJ, mid))
-  const mfs = Math.round(computeOrdinaryTax(FilingStatus.MFS, mid))
-  const hoh = Math.round(computeOrdinaryTax(FilingStatus.HOH, mid))
+  const s = computeOrdinaryTax(FilingStatus.S, mid)
+  const mfj = computeOrdinaryTax(FilingStatus.MFJ, mid)
+  const mfs = computeOrdinaryTax(FilingStatus.MFS, mid)
+  const hoh = computeOrdinaryTax(FilingStatus.HOH, mid)
   rows.push(`${min},${lessThan},${s},${mfj},${mfs},${hoh}`)
 }
 
