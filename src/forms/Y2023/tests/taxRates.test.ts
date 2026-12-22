@@ -18,6 +18,15 @@ const expectTax = (status: FilingStatus, amount: number, tax: number) => {
   expect(computedTax).toEqual(tax)
 }
 
+// The Tax Table lists whole dollars, so these amounts aren't rounded here
+const expectTaxTableTax = (
+  status: FilingStatus,
+  amount: number,
+  tax: number
+) => {
+  expect(computeOrdinaryTax(status, amount)).toEqual(tax)
+}
+
 const expectTaxUnder100KRange = (
   status: FilingStatus,
   min: number,
@@ -26,17 +35,20 @@ const expectTaxUnder100KRange = (
 ) => {
   const diff = max - min
   const quarter = Math.round((diff / 4) * 100) / 100
-  expectTax(status, min, tax)
-  expectTax(status, min + quarter, tax)
-  expectTax(status, min + 2 * quarter, tax)
-  expectTax(status, min + 3 * quarter, tax)
-  expectTax(status, max, tax)
+  expectTaxTableTax(status, min, tax)
+  expectTaxTableTax(status, min + quarter, tax)
+  expectTaxTableTax(status, min + 2 * quarter, tax)
+  expectTaxTableTax(status, min + 3 * quarter, tax)
+  expectTaxTableTax(status, max, tax)
 }
 
 describe('Tax rates', () => {
   it('test should be updated for new year', () => {
     // WARNING! Do not just change the year. Also update the CSV and expected tax amounts below!
     expect(CURRENT_YEAR).toEqual(2023)
+  })
+  it('should keep the cents at $100,000 and over', () => {
+    expect(computeOrdinaryTax(FilingStatus.S, 100001)).toBeCloseTo(17400.24, 2)
   })
   it('ordinary taxes for single status should be correct', async () => {
     const rows = await getTaxTable()
