@@ -17,7 +17,7 @@
     "date-fns": "^2.30.0",
     "lodash": "^4.18.1",
     "loglevel": "^1.9.2",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.1",
     "pdf-lib": "^1.17.1",
     "react": "^17.0.2",
     "react-data-table-component": "^7.6.2",
