@@ -5,6 +5,11 @@ import {
   fillPDFByName
 } from 'ustaxes/core/pdfFiller/fillPdf'
 import type { FillInstructions, RadioSelect } from 'ustaxes/core/pdfFiller'
+import type Form from 'ustaxes/core/irsForms/Form'
+import { FilingStatus, PersonRole } from 'ustaxes/core/data'
+import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
+import F1040 from 'ustaxes/forms/Y2025/irsForms/F1040'
+import { blankState } from 'ustaxes/redux/reducer'
 
 jest.setTimeout(1_200_000)
 
@@ -22,6 +27,24 @@ function assertInstructionKindsMatchPdf(
     } else {
       expect(() => form.getField(instr.name)).not.toThrow()
     }
+  }
+}
+
+const baseInformation: ValidatedInformation = {
+  ...blankState,
+  taxPayer: {
+    primaryPerson: {
+      address: { address: '1 Main St', city: 'city', state: 'AL' },
+      firstName: 'Pat',
+      lastName: 'Primary',
+      isTaxpayerDependent: false,
+      role: PersonRole.PRIMARY,
+      ssid: '111111111',
+      dateOfBirth: new Date('01/01/1970'),
+      isBlind: false
+    },
+    dependents: [],
+    filingStatus: FilingStatus.S
   }
 }
 
@@ -90,20 +113,16 @@ describe('PDF fill via fillPDFByName (derive bridge)', () => {
     expect(warnings[0]).toContain('nonexistent_field')
   })
 
-  it('F1040: native fillInstructions() should match bridge-derived instructions', async () => {
-    // numRuns is kept small: each iteration loads a PDF + computes 141 fields,
-    // making the default 100-run suite exceed the Jest timeout.
-    await testKit.with1040Assert(
-      async (forms) => {
-        const f1040 = forms.find((f) => f.tag === 'f1040')
-        expect(f1040).toBeDefined()
-        expect(f1040?.fillInstructions).toBeDefined()
-        if (!f1040?.fillInstructions) return
+  it('native fillInstructions() should match bridge-derived instructions', async () => {
+    const compareForms = async (forms: Form[]): Promise<void> => {
+      for (const form of forms) {
+        const renderedFields = form.renderedFields()
+        // Forms with an empty fields() have nothing to compare with.
+        if (!form.fillInstructions || renderedFields.length === 0) continue
 
-        const pdf = await testKit.downloader('irs/f1040.pdf')
-        const renderedFields = f1040.renderedFields()
+        const pdf = await testKit.downloader(`irs/${form.tag}.pdf`)
 
-        const nativeInstructions = f1040.fillInstructions()
+        const nativeInstructions = form.fillInstructions()
         const bridgeInstructions = deriveFillInstructionsFromPdf(
           pdf,
           renderedFields
@@ -141,9 +160,9 @@ describe('PDF fill via fillPDFByName (derive bridge)', () => {
             if (typeof v === 'number') return toNumericString(v)
             // Numeric strings: parse → normalize (handles "5431.50" ↔ 5431.5,
             // "831380.00" ↔ "831380", etc.).
-            // Guard with !v.startsWith('0') so SSNs / zip codes are untouched.
+            // Skip a leading 0 before a digit so SSNs / zip codes are untouched.
             // Also guard against strings with non-numeric chars (e.g. "234-56-7890").
-            if (typeof v === 'string' && !v.startsWith('0')) {
+            if (typeof v === 'string' && !/^0\d/.test(v)) {
               const asNum = Number(v)
               if (isFinite(asNum) && !isNaN(asNum))
                 return toNumericString(asNum)
@@ -151,15 +170,72 @@ describe('PDF fill via fillPDFByName (derive bridge)', () => {
             return v
           }
 
-          expect(normalizeValue(native.value)).toEqual(
-            normalizeValue(bridge.value)
+          // Include the name so that a failure says which box differs.
+          expect([form.tag, native.name, normalizeValue(native.value)]).toEqual(
+            [form.tag, bridge.name, normalizeValue(bridge.value)]
           )
         }
-        // numRuns is capped at 10: each iteration loads a PDF, computes 141 fields,
-        // and does two full fills — the default 100 runs would exceed the 360 s timeout.
-        // If the test suite becomes faster, this can be increased.
-      },
-      { numRuns: 10, interruptAfterTimeLimit: 300_000 }
-    )
+      }
+    }
+
+    // Random returns rarely attach Form 6251, so add one that owes AMT.
+    const stockOption = {
+      name: 'Stock Option',
+      personRole: PersonRole.PRIMARY as const,
+      exercisePricePerShare: 1,
+      fmv: 301,
+      numShares: 1000
+    }
+    const amtReturn = { ...baseInformation, f3921s: [stockOption] }
+    const { f6251 } = new F1040(amtReturn, [])
+    expect(f6251.isNeeded()).toBe(true)
+    await compareForms([f6251])
+
+    // numRuns is capped at 10: each iteration loads a PDF for every form, so
+    // the default 100 runs would exceed the Jest timeout.
+    await testKit.with1040Assert(compareForms, {
+      numRuns: 10,
+      interruptAfterTimeLimit: 300_000
+    })
   })
+
+  // Family coverage starts in January, then self-only coverage takes over.
+  it.each([
+    [12, 0, 'family'],
+    [0, 12, 'self-only'],
+    [8, 12, 'self-only'], // the December coverage decides
+    [6, 11, 'family'], // no December coverage, so the longer one does
+    [2, 11, 'self-only']
+  ])(
+    'Form 8889 line 1: family to month %i, self-only to month %i is %s',
+    (familyEnd, selfOnlyEnd, expected) => {
+      const hsa = (
+        coverageType: 'family' | 'self-only',
+        start: number,
+        end: number
+      ) => ({
+        label: 'HSA',
+        coverageType,
+        contributions: 1000,
+        personRole: PersonRole.PRIMARY as const,
+        startDate: new Date(2025, start, 1),
+        endDate: new Date(2025, end, 0),
+        totalDistributions: 0,
+        qualifiedDistributions: 0
+      })
+      const healthSavingsAccounts = [
+        hsa('family', 0, familyEnd),
+        hsa('self-only', familyEnd, selfOnlyEnd)
+      ]
+      // Nothing else on this new form has been computed yet.
+      const { f8889 } = new F1040(
+        { ...baseInformation, healthSavingsAccounts },
+        []
+      )
+      const [selfOnlyBox, familyBox] = f8889.fillInstructions().slice(2, 4)
+
+      expect(selfOnlyBox.value).toBe(expected === 'self-only')
+      expect(familyBox.value).toBe(expected === 'family')
+    }
+  )
 })

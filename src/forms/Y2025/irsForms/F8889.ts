@@ -27,7 +27,6 @@ export default class F8889 extends F1040Attachment {
   f8853?: F8853
   person: Person
   state: Information
-  calculatedCoverageType: 'self-only' | 'family'
   perMonthContributions: PerMonthContributionType
   readonly firstDayOfLastMonth: Date
 
@@ -58,7 +57,6 @@ export default class F8889 extends F1040Attachment {
           endDate: new Date(h.endDate)
         }
       })
-    this.calculatedCoverageType = 'self-only'
     this.firstDayOfLastMonth = new Date(CURRENT_YEAR, 11, 1)
     this.perMonthContributions = {
       amount: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -94,7 +92,15 @@ export default class F8889 extends F1040Attachment {
         }
       })
     }
-    // The calculated coverage type is whichever one was in effect for longer
+  }
+
+  // Line 1: the last-month coverage if the last-month rule applies
+  calculatedCoverageType = (): string => {
+    const lastMonthCoverage = this.lastMonthCoverage()
+    if (lastMonthCoverage !== undefined) return lastMonthCoverage
+
+    this.calculatePerMonthLimits()
+    // Otherwise the coverage type is whichever one was in effect for longer
     let familyMonthCount = 0
     let singleMonthCount = 0
     this.perMonthContributions.amount.forEach((m) => {
@@ -104,11 +110,7 @@ export default class F8889 extends F1040Attachment {
         singleMonthCount += 1
       }
     })
-    if (familyMonthCount >= singleMonthCount) {
-      this.calculatedCoverageType = 'family'
-    } else {
-      this.calculatedCoverageType = 'self-only'
-    }
+    return familyMonthCount >= singleMonthCount ? 'family' : 'self-only'
   }
 
   /* If you are an eligible individual on the first day of the last month of your tax year 
@@ -159,10 +161,8 @@ export default class F8889 extends F1040Attachment {
       const lastMonthCoverage = this.lastMonthCoverage()
       if (lastMonthCoverage !== undefined) {
         if (lastMonthCoverage === 'family') {
-          this.calculatedCoverageType = 'family'
           return healthSavingsAccounts.contributionLimit.family
         } else if (lastMonthCoverage === 'self-only') {
-          this.calculatedCoverageType = 'self-only'
           return healthSavingsAccounts.contributionLimit['self-only']
         }
       }
@@ -305,8 +305,8 @@ export default class F8889 extends F1040Attachment {
   fields = (): Field[] => [
     `${this.person.firstName} ${this.person.lastName}`,
     this.person.ssid,
-    this.calculatedCoverageType === 'self-only', // line 1: self-only check box
-    this.calculatedCoverageType === 'family', // line 1: family checkbox
+    this.calculatedCoverageType() === 'self-only', // line 1: self-only check box
+    this.calculatedCoverageType() === 'family', // line 1: family checkbox
     this.l2(),
     this.l3(),
     this.l4(),
@@ -342,11 +342,11 @@ export default class F8889 extends F1040Attachment {
     text('topmostSubform[0].Page1[0].f1_2[0]', this.person.ssid),
     checkbox(
       'topmostSubform[0].Page1[0].c1_1[0]',
-      this.calculatedCoverageType === 'self-only'
+      this.calculatedCoverageType() === 'self-only'
     ),
     checkbox(
       'topmostSubform[0].Page1[0].c1_1[1]',
-      this.calculatedCoverageType === 'family'
+      this.calculatedCoverageType() === 'family'
     ),
     text('topmostSubform[0].Page1[0].f1_3[0]', this.l2()),
     text('topmostSubform[0].Page1[0].f1_4[0]', this.l3()),
