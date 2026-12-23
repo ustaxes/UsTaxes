@@ -115,6 +115,26 @@ describe('Taxable income before the QBI deduction (2025)', () => {
     expect(f1040.l13a()).toBe(200)
   })
 
+  it('leaves Form 8995-A line 14 blank for a column without a business', () => {
+    const f1040 = makeReturn('1985-06-01', {
+      w2s: [w2(250000)],
+      scheduleK1Form1065s: [k1(50000), k1(20000)]
+    })
+    const f8995a = f1040.f8995 as F8995A
+    expect(f8995a).toBeInstanceOf(F8995A)
+    expect(f8995a.l14a()).toBe(0)
+    expect(f8995a.l14b()).toBe(0)
+    expect(f8995a.l14c()).toBeUndefined()
+
+    const oneBusiness = makeReturn('1985-06-01', {
+      w2s: [w2(250000)],
+      scheduleK1Form1065s: [k1(50000)]
+    }).f8995 as F8995A
+    expect(oneBusiness.l14a()).toBe(0)
+    expect(oneBusiness.l14b()).toBeUndefined()
+    expect(oneBusiness.l14c()).toBeUndefined()
+  })
+
   it('floors Form 8995-A line 35 at zero when net capital gain is larger', () => {
     // $300,000 of qualified dividends and $1,000 of QBI: taxable income
     // before QBI is $301,000 - $15,750 = $285,250, over the threshold, but
