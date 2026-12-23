@@ -29,7 +29,19 @@ import { intentionallyFloat } from 'ustaxes/core/util'
 const showIncome = (a: Supported1099): ReactElement => {
   switch (a.type) {
     case Income1099Type.INT: {
-      return <Currency value={a.form.income} />
+      return (
+        <span>
+          <Currency value={a.form.income} />
+          {a.form.federalIncomeTaxWithheld !== undefined &&
+            a.form.federalIncomeTaxWithheld > 0 && (
+              <>
+                <br />
+                Federal Income Tax Withheld:{' '}
+                <Currency value={a.form.federalIncomeTaxWithheld} />
+              </>
+            )}
+        </span>
+      )
     }
     case Income1099Type.B: {
       const ltg = a.form.longTermProceeds - a.form.longTermCostBasis
@@ -39,11 +51,31 @@ const showIncome = (a: Supported1099): ReactElement => {
           Long term: <Currency value={ltg} />
           <br />
           Short term: <Currency value={stg} />
+          {a.form.federalIncomeTaxWithheld !== undefined &&
+            a.form.federalIncomeTaxWithheld > 0 && (
+              <>
+                <br />
+                Federal Income Tax Withheld:{' '}
+                <Currency value={a.form.federalIncomeTaxWithheld} />
+              </>
+            )}
         </span>
       )
     }
     case Income1099Type.DIV: {
-      return <Currency value={a.form.dividends} />
+      return (
+        <span>
+          <Currency value={a.form.dividends} />
+          {a.form.federalIncomeTaxWithheld !== undefined &&
+            a.form.federalIncomeTaxWithheld > 0 && (
+              <>
+                <br />
+                Federal Income Tax Withheld:{' '}
+                <Currency value={a.form.federalIncomeTaxWithheld} />
+              </>
+            )}
+        </span>
+      )
     }
     case Income1099Type.R: {
       return (
@@ -81,6 +113,14 @@ const showIncome = (a: Supported1099): ReactElement => {
           Long term: <Currency value={ltg} />
           <br />
           Short term: <Currency value={stg} />
+          {a.form.federalIncomeTaxWithheld !== undefined &&
+            a.form.federalIncomeTaxWithheld > 0 && (
+              <>
+                <br />
+                Federal Income Tax Withheld:{' '}
+                <Currency value={a.form.federalIncomeTaxWithheld} />
+              </>
+            )}
         </span>
       )
     }
@@ -147,14 +187,21 @@ const toUserInput = (f: Supported1099): F1099UserInput => ({
     switch (f.type) {
       case Income1099Type.INT: {
         return {
-          interest: f.form.income
+          interest: f.form.income,
+          federalIncomeTaxWithheld: f.form.federalIncomeTaxWithheld ?? ''
         }
       }
       case Income1099Type.B: {
-        return f.form
+        return {
+          ...f.form,
+          federalIncomeTaxWithheld: f.form.federalIncomeTaxWithheld ?? ''
+        }
       }
       case Income1099Type.DIV: {
-        return f.form
+        return {
+          ...f.form,
+          federalIncomeTaxWithheld: f.form.federalIncomeTaxWithheld ?? ''
+        }
       }
       case Income1099Type.R: {
         return f.form
@@ -163,11 +210,19 @@ const toUserInput = (f: Supported1099): F1099UserInput => ({
         return f.form
       }
       case Income1099Type.DA: {
-        return f.form
+        return {
+          ...f.form,
+          federalIncomeTaxWithheld: f.form.federalIncomeTaxWithheld ?? ''
+        }
       }
     }
   })()
 })
+
+const optionalWithholding = (
+  value: string | number
+): { federalIncomeTaxWithheld?: number } =>
+  value === '' ? {} : { federalIncomeTaxWithheld: Number(value) }
 
 const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
   switch (input.formType) {
@@ -177,7 +232,8 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
         personRole: input.personRole ?? PersonRole.PRIMARY,
         type: input.formType,
         form: {
-          income: Number(input.interest)
+          income: Number(input.interest),
+          ...optionalWithholding(input.federalIncomeTaxWithheld)
         }
       }
     }
@@ -190,7 +246,8 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
           shortTermCostBasis: Number(input.shortTermCostBasis),
           shortTermProceeds: Number(input.shortTermProceeds),
           longTermCostBasis: Number(input.longTermCostBasis),
-          longTermProceeds: Number(input.longTermProceeds)
+          longTermProceeds: Number(input.longTermProceeds),
+          ...optionalWithholding(input.federalIncomeTaxWithheld)
         }
       }
     }
@@ -204,7 +261,8 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
           qualifiedDividends: Number(input.qualifiedDividends),
           totalCapitalGainsDistributions: Number(
             input.totalCapitalGainsDistributions
-          )
+          ),
+          ...optionalWithholding(input.federalIncomeTaxWithheld)
         }
       }
     }
@@ -243,7 +301,8 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
           shortTermCostBasis: Number(input.shortTermCostBasis),
           shortTermProceeds: Number(input.shortTermProceeds),
           longTermCostBasis: Number(input.longTermCostBasis),
-          longTermProceeds: Number(input.longTermProceeds)
+          longTermProceeds: Number(input.longTermProceeds),
+          ...optionalWithholding(input.federalIncomeTaxWithheld)
         }
       }
     }
@@ -297,6 +356,12 @@ export default function F1099Info(): ReactElement {
         patternConfig={Patterns.currency}
         name="interest"
       />
+      <LabeledInput
+        label={boxLabel('4', 'Federal Income Tax Withheld')}
+        patternConfig={Patterns.currency}
+        name="federalIncomeTaxWithheld"
+        required={false}
+      />
     </Grid>
   )
 
@@ -332,6 +397,14 @@ export default function F1099Info(): ReactElement {
           sizes={{ xs: 6 }}
         />
       </Grid>
+      <Grid container spacing={2}>
+        <LabeledInput
+          label={boxLabel('4', 'Federal Income Tax Withheld')}
+          patternConfig={Patterns.currency}
+          name="federalIncomeTaxWithheld"
+          required={false}
+        />
+      </Grid>
     </>
   )
 
@@ -351,6 +424,12 @@ export default function F1099Info(): ReactElement {
         label={boxLabel('2a', 'Total capital gains distributions')}
         patternConfig={Patterns.currency}
         name="totalCapitalGainsDistributions"
+      />
+      <LabeledInput
+        label={boxLabel('4', 'Federal Income Tax Withheld')}
+        patternConfig={Patterns.currency}
+        name="federalIncomeTaxWithheld"
+        required={false}
       />
     </Grid>
   )
