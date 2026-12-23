@@ -451,7 +451,12 @@ export default class F1040 extends F1040Base {
       this.l1g(),
       this.l1h()
     ])
-  l2a = (): number | undefined => this.scheduleB.l3()
+  // Tax-exempt interest: 1099-INT box 8 and 1099-DIV box 12
+  l2a = (): number =>
+    sumFields([
+      ...this.f1099Ints().map((f) => f.form.taxExemptInterest),
+      ...this.f1099Divs().map((f) => f.form.exemptInterestDividends)
+    ])
   l2b = (): number | undefined => this.scheduleB.to1040l2b()
   l3a = (): number | undefined => this.totalQualifiedDividends()
   l3b = (): number | undefined => this.scheduleB.to1040l3b()
