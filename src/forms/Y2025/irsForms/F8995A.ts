@@ -93,8 +93,8 @@ export default class F8995A extends F8995 {
 
   // TODO: Patron reduction
   l14a = (): number | undefined => ifNumber(this.l2a(), () => 0)
-  l14b = (): number | undefined => ifNumber(this.l2a(), () => 0)
-  l14c = (): number | undefined => ifNumber(this.l2a(), () => 0)
+  l14b = (): number | undefined => ifNumber(this.l2b(), () => 0)
+  l14c = (): number | undefined => ifNumber(this.l2c(), () => 0)
 
   l15a = (): number | undefined =>
     ifNumber(this.l13a(), (num) => num - (this.l14a() ?? 0))
