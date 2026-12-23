@@ -82,8 +82,12 @@ describe('ScheduleEIC', () => {
     // Single, $15,000-$15,050 EIC Table row (0 children and 1 child)
     const f1040NoChild = singleReturn([])
     const f1040OneChild = singleReturn([oneChild])
-    expect(Math.round(f1040NoChild.scheduleEIC.calculateEICForIncome(15000))).toBe(273)
-    expect(Math.round(f1040OneChild.scheduleEIC.calculateEICForIncome(15000))).toBe(4213)
+    expect(
+      Math.round(f1040NoChild.scheduleEIC.calculateEICForIncome(15000))
+    ).toBe(273)
+    expect(
+      Math.round(f1040OneChild.scheduleEIC.calculateEICForIncome(15000))
+    ).toBe(4213)
 
     // MFJ with 0 children stays flat at the $632 max through phase-out start
     expect(evaluatePiecewise(mfj[0], 16000)).toBeCloseTo(632, 1)
