@@ -8,6 +8,7 @@ import SDUnrecaptured1250 from './worksheets/SDUnrecaptured1250'
 import type F8949 from './F8949'
 import type F1040 from './F1040'
 import type { Field } from 'ustaxes/core/pdfFiller'
+import { unsigned } from 'ustaxes/core/pdfFiller'
 
 export default class ScheduleD extends F1040Attachment {
   tag: FormTag = 'f1040sd'
@@ -294,7 +295,7 @@ export default class ScheduleD extends F1040Attachment {
     this.l19(),
     this.l20() === true,
     this.l20() === false,
-    this.l21(),
+    unsigned(this.l21()),
     this.l22() === true,
     this.l22() === false
   ]
