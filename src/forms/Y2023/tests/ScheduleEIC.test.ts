@@ -1,6 +1,8 @@
 /* eslint @typescript-eslint/no-empty-function: "off" */
 
 import * as federal from '../data/federal'
+import { evaluatePiecewise } from 'ustaxes/core/util'
+import { FilingStatus } from 'ustaxes/core/data'
 import { testKit, commonTests } from '.'
 
 jest.setTimeout(30000)
@@ -18,5 +20,15 @@ describe('ScheduleEIC', () => {
       }
       return Promise.resolve()
     })
+  })
+
+  it('keeps 2023 MFJ 0-child credit capped at $600', () => {
+    const mfj = federal.EIC.formulas[FilingStatus.MFJ]
+    expect(mfj).toBeDefined()
+    if (mfj === undefined) {
+      throw new Error('Expected 2023 MFJ EIC formulas to be defined')
+    }
+    expect(evaluatePiecewise(mfj[0], 16000)).toBeCloseTo(600, 1)
+    expect(evaluatePiecewise(mfj[0], 16370)).toBeCloseTo(600, 1)
   })
 })
