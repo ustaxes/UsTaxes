@@ -92,6 +92,12 @@ describe('Form 8995 QBI losses (2025)', () => {
     expect(f8995?.l4()).toBe(0)
     expect(f8995?.l15()).toBe(0)
     expect(f8995?.l16()).toBe(-4000)
+    // The form prints line 16 inside parentheses, so it has no sign there.
+    expect(
+      f8995
+        ?.fillInstructions()
+        .find((i) => i.name === 'topmostSubform[0].Page1[0].f1_32[0]')?.value
+    ).toBe(4000)
     expect(lossReturn.l13a()).toBe(0)
   })
 
