@@ -16,6 +16,8 @@ function ifNumber(
 export default class F8995A extends F8995 {
   tag: FormTag = 'f8995a'
   sequenceIndex = 55.5
+  /** Parts I to III have columns A to C. */
+  readonly businessesPerCopy: number = 3
 
   // TODO: Form 8995-A nets losses across businesses on Schedule C (Form
   // 8995-A), which isn't implemented, so only K-1s with positive QBI are
@@ -23,9 +25,12 @@ export default class F8995A extends F8995 {
   applicableK1s = () =>
     this.f1040.validK1s().filter((k1) => k1.section199AQBI > 0)
 
-  l2a = (): number | undefined => this.applicableK1s()[0]?.section199AQBI
-  l2b = (): number | undefined => this.applicableK1s()[1]?.section199AQBI
-  l2c = (): number | undefined => this.applicableK1s()[2]?.section199AQBI
+  copies = (): F8995A[] =>
+    this.extraCopies().map((index) => new F8995A(this.f1040, index))
+
+  l2a = (): number | undefined => this.k1sOnCopy()[0]?.section199AQBI
+  l2b = (): number | undefined => this.k1sOnCopy()[1]?.section199AQBI
+  l2c = (): number | undefined => this.k1sOnCopy()[2]?.section199AQBI
 
   l3a = (): number | undefined => ifNumber(this.l2a(), (num) => num * 0.2)
   l3b = (): number | undefined => ifNumber(this.l2b(), (num) => num * 0.2)
@@ -33,11 +38,11 @@ export default class F8995A extends F8995 {
 
   /** W-2 wages per K-1 (box 17 code V) — feeds the W-2 wage limitation. */
   l4a = (): number | undefined =>
-    ifNumber(this.l2a(), () => this.applicableK1s()[0]?.w2Wages ?? 0)
+    ifNumber(this.l2a(), () => this.k1sOnCopy()[0]?.w2Wages ?? 0)
   l4b = (): number | undefined =>
-    ifNumber(this.l2b(), () => this.applicableK1s()[1]?.w2Wages ?? 0)
+    ifNumber(this.l2b(), () => this.k1sOnCopy()[1]?.w2Wages ?? 0)
   l4c = (): number | undefined =>
-    ifNumber(this.l2c(), () => this.applicableK1s()[2]?.w2Wages ?? 0)
+    ifNumber(this.l2c(), () => this.k1sOnCopy()[2]?.w2Wages ?? 0)
 
   l5a = (): number | undefined => ifNumber(this.l4a(), (num) => num * 0.5)
   l5b = (): number | undefined => ifNumber(this.l4b(), (num) => num * 0.5)
@@ -49,11 +54,11 @@ export default class F8995A extends F8995 {
 
   /** UBIA of qualified property per K-1 (box 17 code AB) — feeds the UBIA limitation. */
   l7a = (): number | undefined =>
-    ifNumber(this.l2a(), () => this.applicableK1s()[0]?.unadjustedBasis ?? 0)
+    ifNumber(this.l2a(), () => this.k1sOnCopy()[0]?.unadjustedBasis ?? 0)
   l7b = (): number | undefined =>
-    ifNumber(this.l2b(), () => this.applicableK1s()[1]?.unadjustedBasis ?? 0)
+    ifNumber(this.l2b(), () => this.k1sOnCopy()[1]?.unadjustedBasis ?? 0)
   l7c = (): number | undefined =>
-    ifNumber(this.l2c(), () => this.applicableK1s()[2]?.unadjustedBasis ?? 0)
+    ifNumber(this.l2c(), () => this.k1sOnCopy()[2]?.unadjustedBasis ?? 0)
 
   l8a = (): number | undefined => ifNumber(this.l7a(), (num) => num * 0.025)
   l8b = (): number | undefined => ifNumber(this.l7b(), (num) => num * 0.025)
@@ -103,7 +108,15 @@ export default class F8995A extends F8995 {
   l15c = (): number | undefined =>
     ifNumber(this.l13c(), (num) => num - (this.l14c() ?? 0))
 
-  l16 = (): number => sumFields([this.l15a(), this.l15b(), this.l15c()])
+  /** Total of line 15 for the businesses on this copy of the form. */
+  l15Total = (): number => sumFields([this.l15a(), this.l15b(), this.l15c()])
+
+  /**
+   * Line 16 adds line 15 for every business, including those on extra
+   * copies. It is completed on the first copy only.
+   */
+  l16 = (): number =>
+    sumFields([this, ...this.copies()].map((f) => f.l15Total()))
 
   l17a = (): number | undefined => ifNumber(this.l3a(), (num) => num)
   l17b = (): number | undefined => ifNumber(this.l3b(), (num) => num)
@@ -169,20 +182,20 @@ export default class F8995A extends F8995 {
   fields = (): Field[] => [
     this.f1040.namesString(),
     this.f1040.info.taxPayer.primaryPerson.ssid,
-    this.applicableK1s()[0]?.partnershipName,
+    this.k1sOnCopy()[0]?.partnershipName,
     false, // 1Ab
     false, // 1Ac
-    this.applicableK1s()[0]?.partnershipEin,
+    this.k1sOnCopy()[0]?.partnershipEin,
     false, // 1Ae
-    this.applicableK1s()[1]?.partnershipName,
+    this.k1sOnCopy()[1]?.partnershipName,
     false, // 1Bb
     false, // 1Bc
-    this.applicableK1s()[1]?.partnershipEin,
+    this.k1sOnCopy()[1]?.partnershipEin,
     false, // 1Be
-    this.applicableK1s()[2]?.partnershipName,
+    this.k1sOnCopy()[2]?.partnershipName,
     false, // 1Cb
     false, // 1Cc
-    this.applicableK1s()[2]?.partnershipEin,
+    this.k1sOnCopy()[2]?.partnershipEin,
     false, // 1Ce
     this.l2a(),
     this.l2b(),
@@ -226,7 +239,7 @@ export default class F8995A extends F8995 {
     this.l15a(),
     this.l15b(),
     this.l15c(),
-    this.l16(),
+    this.firstCopy(this.l16()),
     undefined, // Gray
     undefined, // Gray
     this.l17a(),
@@ -264,26 +277,26 @@ export default class F8995A extends F8995 {
     this.l26a(),
     this.l26b(),
     this.l26c(),
-    this.l27(),
-    this.l28(),
-    this.l29(),
-    this.l30(),
-    this.l31(),
-    this.l32(),
-    this.l33(),
-    this.l34(),
-    this.l35(),
-    this.l36(),
-    this.l37(),
-    this.l38(),
-    this.l39(),
-    this.l40()
+    this.firstCopy(this.l27()),
+    this.firstCopy(this.l28()),
+    this.firstCopy(this.l29()),
+    this.firstCopy(this.l30()),
+    this.firstCopy(this.l31()),
+    this.firstCopy(this.l32()),
+    this.firstCopy(this.l33()),
+    this.firstCopy(this.l34()),
+    this.firstCopy(this.l35()),
+    this.firstCopy(this.l36()),
+    this.firstCopy(this.l37()),
+    this.firstCopy(this.l38()),
+    this.firstCopy(this.l39()),
+    this.firstCopy(this.l40())
   ]
 
   // Generated from Y2025 PDF schema + fields() via scripts/migrateToNativeInstructions.ts
   // 111 TS expressions, 111 PDF fields
   fillInstructions = (): FillInstructions => {
-    const k1s = this.applicableK1s()
+    const k1s = this.k1sOnCopy()
     return [
       text('topmostSubform[0].Page1[0].f1_01[0]', this.f1040.namesString()),
       text(
@@ -520,7 +533,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartII[0].Row16[0].f1_51[0]',
-        this.l16()
+        this.firstCopy(this.l16())
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartII[0].Row16[0].f1_52[0]',
@@ -670,20 +683,20 @@ export default class F8995A extends F8995 {
         'topmostSubform[0].Page2[0].Table_PartIII[0].Row26[0].f2_35[0]',
         this.l26c()
       ),
-      text('topmostSubform[0].Page2[0].f2_36[0]', this.l27()),
-      text('topmostSubform[0].Page2[0].f2_37[0]', this.l28()),
-      text('topmostSubform[0].Page2[0].f2_38[0]', this.l29()),
-      text('topmostSubform[0].Page2[0].f2_39[0]', this.l30()),
-      text('topmostSubform[0].Page2[0].f2_40[0]', this.l31()),
-      text('topmostSubform[0].Page2[0].f2_41[0]', this.l32()),
-      text('topmostSubform[0].Page2[0].f2_42[0]', this.l33()),
-      text('topmostSubform[0].Page2[0].f2_43[0]', this.l34()),
-      text('topmostSubform[0].Page2[0].f2_44[0]', this.l35()),
-      text('topmostSubform[0].Page2[0].f2_45[0]', this.l36()),
-      text('topmostSubform[0].Page2[0].f2_46[0]', this.l37()),
-      text('topmostSubform[0].Page2[0].f2_47[0]', this.l38()),
-      text('topmostSubform[0].Page2[0].f2_48[0]', this.l39()),
-      text('topmostSubform[0].Page2[0].f2_49[0]', this.l40())
+      text('topmostSubform[0].Page2[0].f2_36[0]', this.firstCopy(this.l27())),
+      text('topmostSubform[0].Page2[0].f2_37[0]', this.firstCopy(this.l28())),
+      text('topmostSubform[0].Page2[0].f2_38[0]', this.firstCopy(this.l29())),
+      text('topmostSubform[0].Page2[0].f2_39[0]', this.firstCopy(this.l30())),
+      text('topmostSubform[0].Page2[0].f2_40[0]', this.firstCopy(this.l31())),
+      text('topmostSubform[0].Page2[0].f2_41[0]', this.firstCopy(this.l32())),
+      text('topmostSubform[0].Page2[0].f2_42[0]', this.firstCopy(this.l33())),
+      text('topmostSubform[0].Page2[0].f2_43[0]', this.firstCopy(this.l34())),
+      text('topmostSubform[0].Page2[0].f2_44[0]', this.firstCopy(this.l35())),
+      text('topmostSubform[0].Page2[0].f2_45[0]', this.firstCopy(this.l36())),
+      text('topmostSubform[0].Page2[0].f2_46[0]', this.firstCopy(this.l37())),
+      text('topmostSubform[0].Page2[0].f2_47[0]', this.firstCopy(this.l38())),
+      text('topmostSubform[0].Page2[0].f2_48[0]', this.firstCopy(this.l39())),
+      text('topmostSubform[0].Page2[0].f2_49[0]', this.firstCopy(this.l40()))
     ]
   }
 }
