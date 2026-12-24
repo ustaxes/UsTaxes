@@ -1,6 +1,6 @@
 /* eslint @typescript-eslint/no-empty-function: "off" */
 
-import { FilingStatus, PersonRole } from 'ustaxes/core/data'
+import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
 import F1040 from '../irsForms/F1040'
 import F6251 from '../irsForms/F6251'
 import { cloneDeep } from 'lodash'
@@ -91,5 +91,51 @@ describe('AMT', () => {
     expect(Math.round(f6251.l7() ?? 0)).toEqual(7124)
     expect(Math.round(f6251.l10())).toEqual(15015)
     expect(Math.round(f6251.l11())).toEqual(0)
+  })
+
+  // Filing requirement 4: lines 2c through 3 total a negative amount, and
+  // line 7 would be more than line 10 without them.
+  describe('when lines 2c through 3 are negative in Part III', () => {
+    const makeF6251 = (): F6251 => {
+      const information = cloneDeep(baseInformation)
+      information.f1099s.push({
+        payer: 'Broker',
+        type: Income1099Type.DIV,
+        personRole: PersonRole.PRIMARY,
+        form: {
+          dividends: 1000,
+          qualifiedDividends: 1000,
+          totalCapitalGainsDistributions: 0
+        }
+      })
+      const f6251 = new F6251(new F1040(information, []))
+      // Line 2i is +100,000 from the stock options, so lines 2c through 3
+      // total -50,000.
+      jest.spyOn(f6251, 'l3').mockReturnValue(-150000)
+      return f6251
+    }
+
+    it('is needed if they hide the AMT', () => {
+      const f6251 = makeF6251()
+      expect(f6251.requiresPartIII()).toBe(true)
+
+      // Put the regular tax between the tentative minimum tax with and
+      // without lines 2c through 3.
+      const withAdjustments = f6251.l7() ?? 0
+      const withoutAdjustments = f6251.l7(50000) ?? 0
+      expect(withoutAdjustments).toBeGreaterThan(withAdjustments)
+      jest
+        .spyOn(f6251, 'l10')
+        .mockReturnValue((withAdjustments + withoutAdjustments) / 2)
+
+      expect(f6251.isNeeded()).toEqual(true)
+    })
+
+    it('is not needed if they hide no AMT', () => {
+      const f6251 = makeF6251()
+      jest.spyOn(f6251, 'l10').mockReturnValue((f6251.l7(50000) ?? 0) + 1)
+
+      expect(f6251.isNeeded()).toEqual(false)
+    })
   })
 })

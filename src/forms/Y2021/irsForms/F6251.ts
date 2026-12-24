@@ -237,7 +237,7 @@ export default class F6251 extends F1040Attachment {
 
     // Use line 40 if Part III is required
     if (this.requiresPartIII()) {
-      return this.part3().l40
+      return this.part3(additionalAmount).l40
     }
 
     const cap =
@@ -284,7 +284,7 @@ export default class F6251 extends F1040Attachment {
     return Math.max(0, this.l9() - this.l10())
   }
 
-  part3 = (): Part3 => {
+  part3 = (additionalAmount = 0): Part3 => {
     if (!this.requiresPartIII()) {
       return {}
     }
@@ -316,7 +316,7 @@ export default class F6251 extends F1040Attachment {
       [FilingStatus.HOH]: 473750
     }
 
-    const l12 = this.l6()
+    const l12 = this.l6(additionalAmount)
 
     // TODO - for F2555, see the instructions for amount
     const l13: number = (() => {
