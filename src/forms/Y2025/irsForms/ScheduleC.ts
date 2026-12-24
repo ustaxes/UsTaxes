@@ -2,6 +2,8 @@ import F1040Attachment from './F1040Attachment'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import { PersonRole } from 'ustaxes/core/data'
+import { sumFields } from 'ustaxes/core/irsForms/util'
+import type { QualifiedBusiness } from './F8995'
 
 /**
  * Schedule C — Profit or Loss From Business (Sole Proprietorship).
@@ -14,7 +16,7 @@ export default class ScheduleC extends F1040Attachment {
   tag: FormTag = 'f1040sc'
   sequenceIndex = 9
 
-  private allSelfEmployed = () => this.f1040.info.selfEmployedIncome ?? []
+  private allSelfEmployed = () => this.f1040.validSelfEmployedIncome()
 
   private forRole = (role: PersonRole.PRIMARY | PersonRole.SPOUSE) =>
     this.allSelfEmployed().filter((s) => s.personRole === role)
@@ -52,6 +54,33 @@ export default class ScheduleC extends F1040Attachment {
       (sum, s) => sum + s.grossReceipts - s.expenses,
       0
     )
+
+  /**
+   * QBI of each business for Form 8995 or 8995-A: net profit less the
+   * deductible part of SE tax, self-employed health insurance and retirement
+   * plan contributions (2025 Instructions for Form 8995, "Determining Your
+   * Qualified Business Income"). Statutory employee income counts as QBI.
+   *
+   * There's no input for a business's EIN, so this uses the owner's SSN, and
+   * none for W-2 wages or property, so Form 8995-A takes them as zero.
+   */
+  qualifiedBusinesses = (): QualifiedBusiness[] =>
+    this.allSelfEmployed().map((s) => {
+      const se = this.f1040.scheduleSEs().find((f) => f.role === s.personRole)
+      return {
+        name: s.businessName ?? se?.personName(),
+        tin: se?.person()?.ssid,
+        qbi:
+          s.grossReceipts -
+          s.expenses -
+          sumFields([
+            se?.l13ForBusiness(s),
+            s.healthInsurancePremiums,
+            s.sepContributions,
+            s.simpleContributions
+          ])
+      }
+    })
 
   isNeeded = (): boolean => this.allSelfEmployed().length > 0
 

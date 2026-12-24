@@ -16,16 +16,27 @@ function ifNumber(
   return num !== undefined ? f(num) : undefined
 }
 
+/** One trade or business on Form 8995 line 1 or Form 8995-A Part I. */
+export interface QualifiedBusiness {
+  name?: string
+  /** EIN, or the owner's SSN if there's no EIN. */
+  tin?: string
+  qbi: number
+  w2Wages?: number
+  /** UBIA of qualified property. */
+  unadjustedBasis?: number
+}
+
 export default class F8995 extends F1040Attachment {
   tag: FormTag = 'f8995'
   sequenceIndex = 55
 
   /**
-   * K-1s reported on line 1, including those with a QBI loss: line 2
+   * Businesses reported on line 1, including those with a QBI loss: line 2
    * combines income and losses from every trade or business.
    */
-  applicableK1s = () =>
-    this.f1040.validK1s().filter((k1) => k1.section199AQBI !== 0)
+  applicableBusinesses = (): QualifiedBusiness[] =>
+    this.f1040.qualifiedBusinesses().filter((b) => b.qbi !== 0)
 
   netCapitalGains = (): number => {
     let rtn = this.f1040.l3a() ?? 0
@@ -41,8 +52,8 @@ export default class F8995 extends F1040Attachment {
   }
 
   l2 = (): number | undefined =>
-    this.applicableK1s()
-      .map((k1) => k1.section199AQBI)
+    this.applicableBusinesses()
+      .map((b) => b.qbi)
       .reduce((c, a) => c + a, 0)
   l3 = (): number | undefined => undefined
   // Line 4: Combine lines 2 and 3. If zero or less, enter -0-.
@@ -71,21 +82,21 @@ export default class F8995 extends F1040Attachment {
   fields = (): Field[] => [
     this.f1040.namesString(),
     this.f1040.info.taxPayer.primaryPerson.ssid,
-    this.applicableK1s()[0]?.partnershipName,
-    this.applicableK1s()[0]?.partnershipEin,
-    this.applicableK1s()[0]?.section199AQBI,
-    this.applicableK1s()[1]?.partnershipName,
-    this.applicableK1s()[1]?.partnershipEin,
-    this.applicableK1s()[1]?.section199AQBI,
-    this.applicableK1s()[2]?.partnershipName,
-    this.applicableK1s()[2]?.partnershipEin,
-    this.applicableK1s()[2]?.section199AQBI,
-    this.applicableK1s()[3]?.partnershipName,
-    this.applicableK1s()[3]?.partnershipEin,
-    this.applicableK1s()[3]?.section199AQBI,
-    this.applicableK1s()[4]?.partnershipName,
-    this.applicableK1s()[4]?.partnershipEin,
-    this.applicableK1s()[4]?.section199AQBI,
+    this.applicableBusinesses()[0]?.name,
+    this.applicableBusinesses()[0]?.tin,
+    this.applicableBusinesses()[0]?.qbi,
+    this.applicableBusinesses()[1]?.name,
+    this.applicableBusinesses()[1]?.tin,
+    this.applicableBusinesses()[1]?.qbi,
+    this.applicableBusinesses()[2]?.name,
+    this.applicableBusinesses()[2]?.tin,
+    this.applicableBusinesses()[2]?.qbi,
+    this.applicableBusinesses()[3]?.name,
+    this.applicableBusinesses()[3]?.tin,
+    this.applicableBusinesses()[3]?.qbi,
+    this.applicableBusinesses()[4]?.name,
+    this.applicableBusinesses()[4]?.tin,
+    this.applicableBusinesses()[4]?.qbi,
     this.l2(),
     this.l3(),
     this.l4(),
@@ -107,7 +118,7 @@ export default class F8995 extends F1040Attachment {
   // Generated from Y2025 PDF schema + fields() via scripts/migrateToNativeInstructions.ts
   // 33 TS expressions, 33 PDF fields
   fillInstructions = (): FillInstructions => {
-    const k1s = this.applicableK1s()
+    const businesses = this.applicableBusinesses()
     return [
       text('topmostSubform[0].Page1[0].f1_01[0]', this.f1040.namesString()),
       text(
@@ -116,63 +127,63 @@ export default class F8995 extends F1040Attachment {
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1i[0].f1_03[0]',
-        k1s[0]?.partnershipName
+        businesses[0]?.name
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1i[0].f1_04[0]',
-        k1s[0]?.partnershipEin
+        businesses[0]?.tin
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1i[0].f1_05[0]',
-        k1s[0]?.section199AQBI
+        businesses[0]?.qbi
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1ii[0].f1_06[0]',
-        k1s[1]?.partnershipName
+        businesses[1]?.name
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1ii[0].f1_07[0]',
-        k1s[1]?.partnershipEin
+        businesses[1]?.tin
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1ii[0].f1_08[0]',
-        k1s[1]?.section199AQBI
+        businesses[1]?.qbi
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1iii[0].f1_09[0]',
-        k1s[2]?.partnershipName
+        businesses[2]?.name
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1iii[0].f1_10[0]',
-        k1s[2]?.partnershipEin
+        businesses[2]?.tin
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1iii[0].f1_11[0]',
-        k1s[2]?.section199AQBI
+        businesses[2]?.qbi
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1iv[0].f1_12[0]',
-        k1s[3]?.partnershipName
+        businesses[3]?.name
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1iv[0].f1_13[0]',
-        k1s[3]?.partnershipEin
+        businesses[3]?.tin
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1iv[0].f1_14[0]',
-        k1s[3]?.section199AQBI
+        businesses[3]?.qbi
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1v[0].f1_15[0]',
-        k1s[4]?.partnershipName
+        businesses[4]?.name
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1v[0].f1_16[0]',
-        k1s[4]?.partnershipEin
+        businesses[4]?.tin
       ),
       text(
         'topmostSubform[0].Page1[0].Table[0].Row1v[0].f1_17[0]',
-        k1s[4]?.section199AQBI
+        businesses[4]?.qbi
       ),
       text('topmostSubform[0].Page1[0].Line2_ReadOrder[0].f1_18[0]', this.l2()),
       text('topmostSubform[0].Page1[0].f1_19[0]', this.l3()),

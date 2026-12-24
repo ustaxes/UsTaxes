@@ -2,7 +2,8 @@ import type {
   Dependent,
   IncomeW2,
   Asset,
-  ScheduleK1Form1065
+  ScheduleK1Form1065,
+  SelfEmployedIncome
 } from 'ustaxes/core/data'
 import {
   AccountType,
@@ -20,6 +21,7 @@ import F8889 from './F8889'
 import type F8910 from './F8910'
 import type F8936 from './F8936'
 import F8959 from './F8959'
+import type { QualifiedBusiness } from './F8995'
 import F8995, { getF8995PhaseOutIncome } from './F8995'
 import F8995A from './F8995A'
 import Schedule1 from './Schedule1'
@@ -56,7 +58,7 @@ import F8962 from './F8962'
 import type F4136 from './F4136'
 import type F2439 from './F2439'
 import F2441 from './F2441'
-import type ScheduleC from './ScheduleC'
+import ScheduleC from './ScheduleC'
 import F8949 from './F8949'
 import F6251 from './F6251'
 import F4137 from './F4137'
@@ -140,6 +142,11 @@ export default class F1040 extends F1040Base {
 
     this.scheduleA = new ScheduleA(this)
     this.scheduleB = new ScheduleB(this)
+    // Its amounts feed the rest of the return, but the form isn't in
+    // schedules() because it has no PDF yet (#2714).
+    if (this.validSelfEmployedIncome().length > 0) {
+      this.scheduleC = new ScheduleC(this)
+    }
     this.scheduleD = new ScheduleD(this)
     this.scheduleE = new ScheduleE(this)
     this.scheduleEIC = new ScheduleEIC(this)
@@ -222,7 +229,7 @@ export default class F1040 extends F1040Base {
       } else {
         this.f8995 = new F8995(this)
       }
-    } else if (this.validK1s().some((k1) => k1.section199AQBI !== 0)) {
+    } else if (this.qualifiedBusinesses().some((b) => b.qbi !== 0)) {
       // Net QBI loss: no deduction, but line 16 carries the loss forward.
       // Form 8995-A doesn't net losses yet, so report it on Form 8995.
       this.f8995 = new F8995(this)
@@ -241,9 +248,21 @@ export default class F1040 extends F1040Base {
     return this._f8949s
   }
 
+  /** Businesses reported on Form 8995 or 8995-A: K-1s, then Schedule C. */
+  qualifiedBusinesses = (): QualifiedBusiness[] => [
+    ...this.validK1s().map((k1) => ({
+      name: k1.partnershipName,
+      tin: k1.partnershipEin,
+      qbi: k1.section199AQBI,
+      w2Wages: k1.w2Wages,
+      unadjustedBasis: k1.unadjustedBasis
+    })),
+    ...(this.scheduleC?.qualifiedBusinesses() ?? [])
+  ]
+
   totalQbi = () =>
-    this.validK1s()
-      .map((k1) => k1.section199AQBI)
+    this.qualifiedBusinesses()
+      .map((b) => b.qbi)
       .reduce((c, a) => c + a, 0)
 
   toString = (): string => `
@@ -346,6 +365,17 @@ export default class F1040 extends F1040Base {
       (k1) =>
         this.info.taxPayer.filingStatus === FilingStatus.MFJ ||
         k1.personRole === PersonRole.PRIMARY
+    )
+
+  /**
+   * Schedule C businesses that belong on this return. Like validK1s, a
+   * spouse's business is only reported on a joint return.
+   */
+  validSelfEmployedIncome = (): SelfEmployedIncome[] =>
+    (this.info.selfEmployedIncome ?? []).filter(
+      (s) =>
+        this.info.taxPayer.filingStatus === FilingStatus.MFJ ||
+        s.personRole === PersonRole.PRIMARY
     )
 
   k1sWithInterest = (): ScheduleK1Form1065[] =>
