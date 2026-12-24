@@ -82,11 +82,11 @@ class WaiverTest(CompareCase):
         self.assertEqual(triage(result, {"test": expected}), Triage(known_issue=issue))
         return {"test": expected}
 
-    def test_schedule_c_waiver_does_not_hide_a_new_field(self):
+    def test_waiver_does_not_hide_a_new_field(self):
         oracle = self.outputs | {"se_tax": 1400}
-        expected = self.baseline("se_tax", 0, oracle, "schedule-c-not-on-return")
+        expected = self.baseline("se_tax", 0, oracle, "eitc-childless-age-test")
         result = self.compare(u=self.outputs | {"regular_tax": 500}, pe=oracle, tc=oracle)
-        self.assertEqual(triage(result, expected), Triage("schedule-c-not-on-return", "regular_tax"))
+        self.assertEqual(triage(result, expected), Triage("eitc-childless-age-test", "regular_tax"))
         # Even with the same scenario ID, changed inputs don't inherit the waiver.
         self.scenario["income"]["sePrimary"] += 1
         self.assertEqual(triage(result, expected), Triage(unexpected_root="se_tax"))
@@ -100,27 +100,27 @@ class WaiverTest(CompareCase):
     def test_fixed_anchor_does_not_waive_remaining_mismatches(self):
         result = self.compare(pe=self.outputs | {"regular_tax": 500}, tc=self.outputs | {"regular_tax": 500})
         expected = Expectation(
-            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+            "eitc-childless-age-test", fingerprint(self.scenario), "se_tax",
             {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)},
         )
         self.assertEqual(triage(result, {"test": expected}), Triage(unexpected_root="regular_tax"))
 
     def test_unused_expectations(self):
-        expected = Expectation("schedule-c-not-on-return", fingerprint(self.scenario), "se_tax", {"se_tax": (0, 1400, 1400)})
+        expected = Expectation("eitc-childless-age-test", fingerprint(self.scenario), "se_tax", {"se_tax": (0, 1400, 1400)})
         expectations = {"used": expected, "fixed": expected, "missing": expected}
-        cases = {"used": Triage(known_issue="schedule-c-not-on-return"), "fixed": Triage()}
+        cases = {"used": Triage(known_issue="eitc-childless-age-test"), "fixed": Triage()}
         self.assertEqual(unused_expectations(expectations, cases), ["fixed", "missing"])
 
     def test_stale_fields_and_pruning(self):
         oracle = self.outputs | {"se_tax": 1400}
         result = self.compare(pe=oracle, tc=oracle)
         expected = Expectation(
-            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+            "eitc-childless-age-test", fingerprint(self.scenario), "se_tax",
             {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)},
         )
         returns = {"test": expected, "gone": expected}
         cases = {"test": triage(result, returns)}
-        self.assertEqual(cases["test"], Triage(known_issue="schedule-c-not-on-return"))
+        self.assertEqual(cases["test"], Triage(known_issue="eitc-childless-age-test"))
         self.assertEqual(stale_fields(returns, cases, {"test": result}), [("test", "regular_tax")])
 
         exp = Expectations(returns, {"eitc": ("a", "b", "c"), "agi": ("a",)}, "abc")
@@ -136,14 +136,14 @@ class WaiverTest(CompareCase):
         # UsTaxes (100) is between them. Nothing shows it was fixed.
         oracle = self.outputs | {"se_tax": 1400}
         expected = Expectation(
-            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+            "eitc-childless-age-test", fingerprint(self.scenario), "se_tax",
             {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)},
         )
         result = self.compare(u=self.outputs | {"regular_tax": 100}, pe=oracle, tc=oracle | {"regular_tax": 500})
         self.assertEqual(self.field(result, "regular_tax").judgment, "oracles differ")
         returns = {"test": expected}
         cases = {"test": triage(result, returns)}
-        self.assertEqual(cases["test"], Triage(known_issue="schedule-c-not-on-return"))
+        self.assertEqual(cases["test"], Triage(known_issue="eitc-childless-age-test"))
         self.assertEqual(stale_fields(returns, cases, {"test": result}), [])
         new = pruned(Expectations(returns, {}, "abc"), cases, {"test": result}, unjudged_now([result]))
         self.assertEqual(new.returns, returns)
@@ -152,13 +152,13 @@ class WaiverTest(CompareCase):
         # Only the oracles moved: PolicyEngine now says 0, Tax-Calculator
         # still 1400, and UsTaxes still gives the recorded 0.
         expected = Expectation(
-            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax", {"se_tax": (0, 1400, 1400)}
+            "eitc-childless-age-test", fingerprint(self.scenario), "se_tax", {"se_tax": (0, 1400, 1400)}
         )
         returns = {"test": expected}
         result = self.compare(pe=self.outputs, tc=self.outputs | {"se_tax": 1400})
         self.assertEqual(self.field(result, "se_tax").judgment, "oracles differ")
         cases = {"test": triage(result, returns)}
-        self.assertEqual(cases["test"], Triage(known_issue="schedule-c-not-on-return"))
+        self.assertEqual(cases["test"], Triage(known_issue="eitc-childless-age-test"))
         self.assertEqual(unused_expectations(returns, cases), [])
         new = pruned(Expectations(returns, {"se_tax": ("test",)}, "abc"), cases, {"test": result}, unjudged_now([result]))
         self.assertEqual(new.returns, returns)
@@ -169,7 +169,7 @@ class WaiverTest(CompareCase):
     def test_pruning_never_adds_or_changes_a_waiver(self):
         oracle = self.outputs | {"se_tax": 1400, "regular_tax": 500}
         expected = Expectation(
-            "schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+            "eitc-childless-age-test", fingerprint(self.scenario), "se_tax",
             {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)},
         )
         # The anchor still reproduces but a recorded later field changed
@@ -180,33 +180,33 @@ class WaiverTest(CompareCase):
         returns = {"test": expected}
         results = {"test": changed, "other": other}
         cases = {sid: triage(r, returns) for sid, r in results.items()}
-        self.assertEqual(cases["test"], Triage("schedule-c-not-on-return", "regular_tax"))
+        self.assertEqual(cases["test"], Triage("eitc-childless-age-test", "regular_tax"))
         new = pruned(Expectations(returns, {}, "abc"), cases, results, {})
         self.assertEqual(new.returns, {"test": expected})
 
     def test_record_waives_every_current_mismatch(self):
         oracle = self.outputs | {"se_tax": 1400, "agi": 9000}
         result = self.compare(pe=oracle, tc=oracle)
-        new = recorded(Expectations(), 2025, "schedule-c-not-on-return", {"test": result}, ["test"])
+        new = recorded(Expectations(), 2025, "eitc-childless-age-test", {"test": result}, ["test"])
         e = new.returns["test"]
         self.assertEqual(
-            (e.issue, e.anchor, e.input_digest), ("schedule-c-not-on-return", "se_tax", fingerprint(self.scenario))
+            (e.issue, e.anchor, e.input_digest), ("eitc-childless-age-test", "se_tax", fingerprint(self.scenario))
         )
         self.assertEqual(e.fields, {"se_tax": (0, 1400, 1400), "agi": (0, 9000, 9000)})
-        self.assertEqual(triage(result, new.returns), Triage(known_issue="schedule-c-not-on-return"))
+        self.assertEqual(triage(result, new.returns), Triage(known_issue="eitc-childless-age-test"))
         errored = compare(self.scenario, {"error": "validation: x"}, oracle, oracle)
         for issue, results, why in (
             ("nope", {"test": result}, "unknown issue"),
-            ("schedule-c-not-on-return", {"test": self.compare()}, "nothing mismatches"),
-            ("schedule-c-not-on-return", {"test": errored}, "an error"),
-            ("schedule-c-not-on-return", {}, "missing"),
+            ("eitc-childless-age-test", {"test": self.compare()}, "nothing mismatches"),
+            ("eitc-childless-age-test", {"test": errored}, "an error"),
+            ("eitc-childless-age-test", {}, "missing"),
         ):
             with self.subTest(why), self.assertRaises(ValueError):
                 recorded(Expectations(), 2025, issue, results, ["test"])
 
     def test_write_and_load_round_trip(self):
         exp = Expectations(
-            {"a": Expectation("schedule-c-not-on-return", DIGEST, "agi", {"eitc": (1.0, 0.0, 0.0), "agi": (0.0, -5.0, -5.0)})},
+            {"a": Expectation("eitc-childless-age-test", DIGEST, "agi", {"eitc": (1.0, 0.0, 0.0), "agi": (0.0, -5.0, -5.0)})},
             {"eitc": ("a", "b")},
             "rev",
         )
@@ -220,7 +220,7 @@ class WaiverTest(CompareCase):
         self.assertEqual(loaded.baseline_revision, "rev")
 
     def test_load_rejects_invalid_entries(self):
-        good = {"issue": "schedule-c-not-on-return", "input_digest": DIGEST, "anchor": "agi", "fields": {"agi": [0, -5, -5]}}
+        good = {"issue": "eitc-childless-age-test", "input_digest": DIGEST, "anchor": "agi", "fields": {"agi": [0, -5, -5]}}
         bad = {
             "unknown issue": good | {"issue": "nope"},
             "unknown field": good | {"fields": {"agi": [0, -5, -5], "agii": [1, 2, 2]}},
@@ -436,7 +436,7 @@ class VerdictTest(CompareCase):
 
     def test_unexplained_is_a_finding_with_or_without_strict(self):
         r = self.compare(u=self.outputs | {"agi": 5})
-        cases = self.all_issues() | {"test": Triage("schedule-c-not-on-return", "agi")}
+        cases = self.all_issues() | {"test": Triage("eitc-childless-age-test", "agi")}
         yr = self.year_run({"test": r}, cases, unjudged={})
         for strict in (False, True):
             self.assertEqual(run.verdict([yr], strict)[0], run.EXIT_FINDINGS)
@@ -446,7 +446,7 @@ class VerdictTest(CompareCase):
         stale_issue = self.year_run({"test": r}, {"test": Triage()}, unjudged={})
         self.assertEqual(run.verdict([stale_issue], False)[0], run.EXIT_OK)
         self.assertEqual(run.verdict([stale_issue], True)[0], run.EXIT_MAYBE_FIXED)
-        exp = Expectation("schedule-c-not-on-return", "d", "agi", {"agi": (0, -5, -5)})
+        exp = Expectation("eitc-childless-age-test", "d", "agi", {"agi": (0, -5, -5)})
         unused = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, {"test": exp}, unjudged={})
         self.assertEqual(run.verdict([unused], True)[0], run.EXIT_MAYBE_FIXED)
         lower = self.year_run({"test": r}, self.all_issues() | {"test": Triage()}, unjudged={"eitc": ("test",)})
@@ -457,7 +457,7 @@ class VerdictTest(CompareCase):
     def test_waived_field_that_no_longer_mismatches_fails_with_strict(self):
         oracle = self.outputs | {"se_tax": 1400}
         r = self.compare(pe=oracle, tc=oracle)
-        exp = Expectation("schedule-c-not-on-return", fingerprint(self.scenario), "se_tax",
+        exp = Expectation("eitc-childless-age-test", fingerprint(self.scenario), "se_tax",
                           {"se_tax": (0, 1400, 1400), "regular_tax": (0, 500, 500)})
         cases = self.all_issues() | {"test": triage(r, {"test": exp})}
         yr = self.year_run({"test": r}, cases, {"test": exp}, unjudged={})
@@ -876,8 +876,6 @@ RUNNER_REASON = "needs node_modules (ts-node, tsconfig-paths) and the oracle eng
 # CI runs the UsTaxes value checks as a separate, advisory step: a UsTaxes
 # regression must warn like a corpus finding, not fail the harness tests.
 SKIP_USTAXES_VALUES = os.environ.get("ORACLE_SKIP_USTAXES_VALUES") == "1"
-# Known issue schedule-c-not-on-return: UsTaxes drops Schedule C profit.
-SCHEDULE_C_BUG = {"g-se"}
 
 
 def _single(sid, age, **income):
@@ -967,8 +965,6 @@ class UsTaxesGoldenTest(unittest.TestCase):
 
     def test_hand_computed_returns(self):
         for s, want in GOLDEN:
-            if s["id"] in SCHEDULE_C_BUG:
-                continue
             for name, value in want.items():
                 with self.subTest(scenario=s["id"], field=name):
                     # The widest tolerance compare.py could apply (Tax Table in use).
@@ -1001,7 +997,7 @@ class MainTest(CompareCase):
         self.exp_path = self.tmp / "y2025.json"
         oracle = self.outputs | {"agi": 100}
         self.waived = Expectation(
-            "schedule-c-not-on-return", fingerprint(normalize(self.scenarios[0])), "agi", {"agi": (0, 100, 100)}
+            "eitc-childless-age-test", fingerprint(normalize(self.scenarios[0])), "agi", {"agi": (0, 100, 100)}
         )
         write_expectations(self.exp_path, Expectations({"a": self.waived}, {}, "rev", self.exp_path))
         self.oracle = oracle
@@ -1026,7 +1022,7 @@ class MainTest(CompareCase):
             mock.patch.object(run, "load", lambda year: self.scenarios),
             mock.patch.object(run, "load_expectations", lambda year: load_expectations(year, self.exp_path)),
             mock.patch.object(run, "versions", lambda cfg: {}),
-            mock.patch.object(run, "KNOWN_ISSUES", tuple(i for i in KNOWN_ISSUES if i.id == "schedule-c-not-on-return")),
+            mock.patch.object(run, "KNOWN_ISSUES", tuple(i for i in KNOWN_ISSUES if i.id == "eitc-childless-age-test")),
             mock.patch("sys.argv", ["run.py", "--out", str(self.tmp / "out"), *argv]),
         ]
         for p in patches:
@@ -1042,7 +1038,7 @@ class MainTest(CompareCase):
     def test_bad_arguments(self):
         for argv in (["--random", "5", "--strict"], ["--random", "5", "--update-expectations"],
                      ["--random", "0"], ["--examples", "-1"], ["--year", "2024"],
-                     ["--record", "schedule-c-not-on-return"], ["--record", "x", "a", "--update-expectations"]):
+                     ["--record", "eitc-childless-age-test"], ["--record", "x", "a", "--update-expectations"]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.main(*argv), 2)
 
@@ -1076,13 +1072,13 @@ class MainTest(CompareCase):
         before = self.exp_path.read_text()
         self.ustaxes = self.outputs | {"qbid": 7}  # a new mismatch: recording would add qbid
         # The oracles disagree on eitc where that isn't recorded: exit 5.
-        code = self.main("--record", "schedule-c-not-on-return", "a", pe=self.oracle | {"eitc": 500})
+        code = self.main("--record", "eitc-childless-age-test", "a", pe=self.oracle | {"eitc": 500})
         self.assertEqual(code, run.EXIT_HARNESS)
         self.assertEqual(self.exp_path.read_text(), before)
 
     def test_record(self):
         self.ustaxes = self.outputs | {"eitc": 50}
-        self.assertEqual(self.main("--record", "schedule-c-not-on-return", "a"), run.EXIT_FINDINGS)
+        self.assertEqual(self.main("--record", "eitc-childless-age-test", "a"), run.EXIT_FINDINGS)
         self.assertEqual(set(load_expectations(2025, self.exp_path).returns["a"].fields), {"agi", "eitc"})
         self.assertEqual(self.main("--strict"), run.EXIT_OK)
 

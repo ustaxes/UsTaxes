@@ -27,9 +27,9 @@ rounded `[UsTaxes, PolicyEngine, Tax-Calculator]` values for each mismatching
 field. A waiver applies only while the same input and anchor still reproduce.
 Any new or changed mismatch, including one later on the same return, is a
 finding. Because values are exact, fixing one bug can change other waived
-values on the same return (an EITC fix moves the EITC on a return waived for
-Schedule C); re-confirm those by hand. `known_issues.py` contains the issue
-descriptions and tracking links.
+values on the same return (an AGI fix moves the EITC on a return waived for
+the EITC age test); re-confirm those by hand. `known_issues.py` contains the
+issue descriptions and tracking links.
 
 The file also lists exactly which fields of which returns are unjudged.
 Whether a field is unjudged depends only on the oracles, their adapters and
@@ -77,7 +77,7 @@ the input (e.g. zero the self-employment income) and check that UsTaxes then
 matches both oracles. Then record them at their current values:
 
 ```sh
-oracle/.venv/bin/python oracle/run.py --record schedule-c-not-on-return ID [ID ...]
+oracle/.venv/bin/python oracle/run.py --record eitc-self-employment-income ID [ID ...]
 ```
 
 `--record` writes every field that mismatches now, the input digest (SHA-256
@@ -189,10 +189,7 @@ Options:
   Most threshold values are read from PolicyEngine's parameters; the Tax
   Table edge, capital loss limits, ACTC floor and senior deduction constants
   are hard-coded. A wrong parameter there would only move a test point off
-  the exact edge; it can't produce a false finding. While Schedule C income
-  is dropped (`schedule-c-not-on-return`), the 3 returns targeting the wage
-  base with self-employment income are waived; their waivers still catch any
-  field that starts mismatching, but they don't test the target.
+  the exact edge; it can't produce a false finding.
 - **1,000 random returns** (`r2025-…`, seed 2025) for broad coverage.
 
 The run reads this file rather than regenerating it, so results don't shift

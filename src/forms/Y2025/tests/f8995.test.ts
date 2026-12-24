@@ -70,7 +70,7 @@ describe('Form 8995 QBI losses (2025)', () => {
     const f1040 = makeReturn(100000, [k1('Gain', 10000), k1('Loss', -4000)])
     const f8995 = f1040.f8995
     expect(f8995).toBeInstanceOf(F8995)
-    expect(f8995?.applicableK1s()).toHaveLength(2)
+    expect(f8995?.applicableBusinesses()).toHaveLength(2)
     expect(f8995?.l2()).toBe(6000)
     expect(f8995?.l4()).toBe(6000)
     // 20% of $6,000; 20% of taxable income is far larger.
@@ -132,9 +132,7 @@ describe('Form 8995-A QBI loss netting (2025)', () => {
     for (const wages of [210000, 400000]) {
       const above = makeReturn(wages, k1s)
       const f8995a = form8995A(above)
-      expect(f8995a.applicableK1s().map((k) => k.partnershipName)).toEqual([
-        'Gain'
-      ])
+      expect(f8995a.applicableBusinesses().map((b) => b.name)).toEqual(['Gain'])
       expect(f8995a.l2a()).toBe(6000)
       expect(f8995a.l2b()).toBeUndefined()
       expect(above.l13a()).toBeCloseTo(1200, 6)

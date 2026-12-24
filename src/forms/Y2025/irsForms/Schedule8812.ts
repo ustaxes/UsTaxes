@@ -146,7 +146,8 @@ export default class Schedule8812 extends F1040Attachment {
     const l2a = this.f1040.scheduleC?.l1() ?? 0
     // Todo: 1065 Schedule K-1, box 14, code A, and other
     // data also belong here.
-    const l2b = this.f1040.scheduleC?.l31() ?? 0
+    // Line 2b leaves out statutory employee income, which is on line 2a.
+    const l2b = this.f1040.sumScheduleSE((se) => se.scheduleCNetProfit())
     // TODO: Net farm profit...
     // const l2c = undefined
     // TODO: Farm optional method for self-employment net earnings
