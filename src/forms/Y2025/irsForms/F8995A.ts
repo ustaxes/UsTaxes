@@ -1,3 +1,4 @@
+import type { QualifiedBusiness } from './F8995'
 import F8995, { getF8995PhaseOutIncome } from './F8995'
 
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
@@ -18,26 +19,26 @@ export default class F8995A extends F8995 {
   sequenceIndex = 55.5
 
   // TODO: Form 8995-A nets losses across businesses on Schedule C (Form
-  // 8995-A), which isn't implemented, so only K-1s with positive QBI are
-  // carried to the per-business columns here.
-  applicableK1s = () =>
-    this.f1040.validK1s().filter((k1) => k1.section199AQBI > 0)
+  // 8995-A), which isn't implemented, so only businesses with positive QBI
+  // are carried to the per-business columns here.
+  applicableBusinesses = (): QualifiedBusiness[] =>
+    this.f1040.qualifiedBusinesses().filter((b) => b.qbi > 0)
 
-  l2a = (): number | undefined => this.applicableK1s()[0]?.section199AQBI
-  l2b = (): number | undefined => this.applicableK1s()[1]?.section199AQBI
-  l2c = (): number | undefined => this.applicableK1s()[2]?.section199AQBI
+  l2a = (): number | undefined => this.applicableBusinesses()[0]?.qbi
+  l2b = (): number | undefined => this.applicableBusinesses()[1]?.qbi
+  l2c = (): number | undefined => this.applicableBusinesses()[2]?.qbi
 
   l3a = (): number | undefined => ifNumber(this.l2a(), (num) => num * 0.2)
   l3b = (): number | undefined => ifNumber(this.l2b(), (num) => num * 0.2)
   l3c = (): number | undefined => ifNumber(this.l2c(), (num) => num * 0.2)
 
-  /** W-2 wages per K-1 (box 17 code V) — feeds the W-2 wage limitation. */
+  /** W-2 wages per business (K-1 box 17 code V) — feeds the W-2 wage limitation. */
   l4a = (): number | undefined =>
-    ifNumber(this.l2a(), () => this.applicableK1s()[0]?.w2Wages ?? 0)
+    ifNumber(this.l2a(), () => this.applicableBusinesses()[0]?.w2Wages ?? 0)
   l4b = (): number | undefined =>
-    ifNumber(this.l2b(), () => this.applicableK1s()[1]?.w2Wages ?? 0)
+    ifNumber(this.l2b(), () => this.applicableBusinesses()[1]?.w2Wages ?? 0)
   l4c = (): number | undefined =>
-    ifNumber(this.l2c(), () => this.applicableK1s()[2]?.w2Wages ?? 0)
+    ifNumber(this.l2c(), () => this.applicableBusinesses()[2]?.w2Wages ?? 0)
 
   l5a = (): number | undefined => ifNumber(this.l4a(), (num) => num * 0.5)
   l5b = (): number | undefined => ifNumber(this.l4b(), (num) => num * 0.5)
@@ -47,13 +48,22 @@ export default class F8995A extends F8995 {
   l6b = (): number | undefined => ifNumber(this.l4b(), (num) => num * 0.25)
   l6c = (): number | undefined => ifNumber(this.l4c(), (num) => num * 0.25)
 
-  /** UBIA of qualified property per K-1 (box 17 code AB) — feeds the UBIA limitation. */
+  /** UBIA of qualified property per business (K-1 box 17 code AB) — feeds the UBIA limitation. */
   l7a = (): number | undefined =>
-    ifNumber(this.l2a(), () => this.applicableK1s()[0]?.unadjustedBasis ?? 0)
+    ifNumber(
+      this.l2a(),
+      () => this.applicableBusinesses()[0]?.unadjustedBasis ?? 0
+    )
   l7b = (): number | undefined =>
-    ifNumber(this.l2b(), () => this.applicableK1s()[1]?.unadjustedBasis ?? 0)
+    ifNumber(
+      this.l2b(),
+      () => this.applicableBusinesses()[1]?.unadjustedBasis ?? 0
+    )
   l7c = (): number | undefined =>
-    ifNumber(this.l2c(), () => this.applicableK1s()[2]?.unadjustedBasis ?? 0)
+    ifNumber(
+      this.l2c(),
+      () => this.applicableBusinesses()[2]?.unadjustedBasis ?? 0
+    )
 
   l8a = (): number | undefined => ifNumber(this.l7a(), (num) => num * 0.025)
   l8b = (): number | undefined => ifNumber(this.l7b(), (num) => num * 0.025)
@@ -169,20 +179,20 @@ export default class F8995A extends F8995 {
   fields = (): Field[] => [
     this.f1040.namesString(),
     this.f1040.info.taxPayer.primaryPerson.ssid,
-    this.applicableK1s()[0]?.partnershipName,
+    this.applicableBusinesses()[0]?.name,
     false, // 1Ab
     false, // 1Ac
-    this.applicableK1s()[0]?.partnershipEin,
+    this.applicableBusinesses()[0]?.tin,
     false, // 1Ae
-    this.applicableK1s()[1]?.partnershipName,
+    this.applicableBusinesses()[1]?.name,
     false, // 1Bb
     false, // 1Bc
-    this.applicableK1s()[1]?.partnershipEin,
+    this.applicableBusinesses()[1]?.tin,
     false, // 1Be
-    this.applicableK1s()[2]?.partnershipName,
+    this.applicableBusinesses()[2]?.name,
     false, // 1Cb
     false, // 1Cc
-    this.applicableK1s()[2]?.partnershipEin,
+    this.applicableBusinesses()[2]?.tin,
     false, // 1Ce
     this.l2a(),
     this.l2b(),
@@ -283,7 +293,7 @@ export default class F8995A extends F8995 {
   // Generated from Y2025 PDF schema + fields() via scripts/migrateToNativeInstructions.ts
   // 111 TS expressions, 111 PDF fields
   fillInstructions = (): FillInstructions => {
-    const k1s = this.applicableK1s()
+    const businesses = this.applicableBusinesses()
     return [
       text('topmostSubform[0].Page1[0].f1_01[0]', this.f1040.namesString()),
       text(
@@ -292,7 +302,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowA[0].f1_03[0]',
-        k1s[0]?.partnershipName
+        businesses[0]?.name
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowA[0].c1_1[0]',
@@ -304,7 +314,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowA[0].f1_04[0]',
-        k1s[0]?.partnershipEin
+        businesses[0]?.tin
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowA[0].c1_3[0]',
@@ -312,7 +322,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowB[0].f1_05[0]',
-        k1s[1]?.partnershipName
+        businesses[1]?.name
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowB[0].c1_4[0]',
@@ -324,7 +334,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowB[0].f1_06[0]',
-        k1s[1]?.partnershipEin
+        businesses[1]?.tin
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowB[0].c1_6[0]',
@@ -332,7 +342,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowC[0].f1_07[0]',
-        k1s[2]?.partnershipName
+        businesses[2]?.name
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowC[0].c1_7[0]',
@@ -344,7 +354,7 @@ export default class F8995A extends F8995 {
       ),
       text(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowC[0].f1_08[0]',
-        k1s[2]?.partnershipEin
+        businesses[2]?.tin
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_PartI[0].RowC[0].c1_9[0]',

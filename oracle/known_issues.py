@@ -38,11 +38,10 @@ class KnownIssue:
 
 KNOWN_ISSUES = (
     KnownIssue(
-        "schedule-c-not-on-return",
-        "Schedule C is not instantiated (F1040.scheduleC is never assigned): its profit is left out "
-        "of AGI and earned income, so SE tax, AGI and everything computed from them (QBI deduction, "
-        "taxable Social Security, senior deduction, CTC, EITC, ACTC, Additional Medicare, NIIT) are wrong.",
-        "https://github.com/ustaxes/UsTaxes/issues/2713",
+        "eitc-self-employment-income",
+        "Self-employment earnings aren't counted in EIC earned income (EIC Worksheet B isn't implemented "
+        "in Y2025 ScheduleEIC), so the EITC is wrong on returns with Schedule C profit.",
+        "https://github.com/ustaxes/UsTaxes/pull/2659",
     ),
     KnownIssue(
         "eitc-childless-age-test",

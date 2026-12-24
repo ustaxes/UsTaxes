@@ -7,7 +7,6 @@ import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import type { ValidatedInformation } from 'ustaxes/forms/F1040Base'
 import { blankState } from 'ustaxes/redux/reducer'
 import F1040 from '../irsForms/F1040'
-import ScheduleC from '../irsForms/ScheduleC'
 
 const w2 = (
   personRole: PersonRole.PRIMARY | PersonRole.SPOUSE,
@@ -203,25 +202,13 @@ describe('Schedule SE is figured per person (2025)', () => {
     expect(f1040.f8959.isNeeded()).toBe(false)
   })
 
-  it('ignores Schedule C data while no Schedule C is on the return', () => {
-    // F1040 doesn't create a ScheduleC yet, so Schedule C profit isn't in
-    // income (Schedule 1 line 3) and mustn't be charged SE tax either.
-    const f1040 = makeReturn(FilingStatus.S, {
-      selfEmployedIncome: [business(PersonRole.PRIMARY, 10000)]
-    })
-    expect(f1040.schedule1.l3()).toBeUndefined()
-    expect(f1040.scheduleSE.isNeeded()).toBe(false)
-    expect(f1040.schedule2.l4()).toBeUndefined()
-  })
-
-  it('excludes statutory employee income when a Schedule C is attached', () => {
+  it('excludes statutory employee income', () => {
     const f1040 = makeReturn(FilingStatus.S, {
       selfEmployedIncome: [
         business(PersonRole.PRIMARY, 30000, true),
         business(PersonRole.PRIMARY, 10000)
       ]
     })
-    f1040.scheduleC = new ScheduleC(f1040)
     expect(f1040.scheduleSE.l2()).toBe(10000)
     expect(f1040.scheduleSE.l12()).toBeCloseTo(seTax(10000), 2)
   })

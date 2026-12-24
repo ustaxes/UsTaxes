@@ -158,7 +158,7 @@ export default class Schedule1 extends F1040Attachment {
       ? this.f1040.sumScheduleSE((se) => se.l13())
       : undefined
   l16 = (): number | undefined => {
-    const selfEmployed = this.f1040.info.selfEmployedIncome ?? []
+    const selfEmployed = this.f1040.validSelfEmployedIncome()
     const total = selfEmployed.reduce(
       (sum, se) =>
         sum + (se.sepContributions ?? 0) + (se.simpleContributions ?? 0),
@@ -167,7 +167,7 @@ export default class Schedule1 extends F1040Attachment {
     return total > 0 ? total : undefined
   }
   l17 = (): number | undefined => {
-    const selfEmployed = this.f1040.info.selfEmployedIncome ?? []
+    const selfEmployed = this.f1040.validSelfEmployedIncome()
     const total = selfEmployed.reduce(
       (sum, se) => sum + (se.healthInsurancePremiums ?? 0),
       0
