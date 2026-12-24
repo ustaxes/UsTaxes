@@ -4,6 +4,8 @@ import type { FilingStatus } from 'ustaxes/core/data'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 import { text } from 'ustaxes/core/pdfFiller'
 import { qualifiedBuisinessIncomeDeduction } from '../data/federal'
+import type F1040 from './F1040'
+import _ from 'lodash'
 
 export function getF8995PhaseOutIncome(filingStatus: FilingStatus): number {
   return qualifiedBuisinessIncomeDeduction.threshold(filingStatus)
@@ -19,6 +21,15 @@ function ifNumber(
 export default class F8995 extends F1040Attachment {
   tag: FormTag = 'f8995'
   sequenceIndex = 55
+  /** Line 1 has rows i to v. */
+  readonly businessesPerCopy: number = 5
+
+  index = 0
+
+  constructor(f1040: F1040, index = 0) {
+    super(f1040)
+    this.index = index
+  }
 
   /**
    * K-1s reported on line 1, including those with a QBI loss: line 2
@@ -26,6 +37,33 @@ export default class F8995 extends F1040Attachment {
    */
   applicableK1s = () =>
     this.f1040.validK1s().filter((k1) => k1.section199AQBI !== 0)
+
+  /** The K-1s listed on this copy of the form. */
+  k1sOnCopy = () =>
+    this.applicableK1s().slice(
+      this.index * this.businessesPerCopy,
+      (this.index + 1) * this.businessesPerCopy
+    )
+
+  /** Indexes of the copies needed after the first one to list every K-1. */
+  extraCopies = (): number[] => {
+    if (this.index > 0) return []
+    const copiesNeeded = Math.ceil(
+      this.applicableK1s().length / this.businessesPerCopy
+    )
+    return _.range(1, Math.max(1, copiesNeeded))
+  }
+
+  copies = (): F8995[] =>
+    this.extraCopies().map((index) => new F8995(this.f1040, index))
+
+  /**
+   * A total printed on the first copy only. IRS instructions: list extra
+   * businesses on an attached statement, but include them in the totals on
+   * the form itself. Extra copies leave the totals blank.
+   */
+  firstCopy = (value: number | undefined): number | undefined =>
+    this.index === 0 ? value : undefined
 
   netCapitalGains = (): number => {
     let rtn = this.f1040.l3a() ?? 0
@@ -71,43 +109,43 @@ export default class F8995 extends F1040Attachment {
   fields = (): Field[] => [
     this.f1040.namesString(),
     this.f1040.info.taxPayer.primaryPerson.ssid,
-    this.applicableK1s()[0]?.partnershipName,
-    this.applicableK1s()[0]?.partnershipEin,
-    this.applicableK1s()[0]?.section199AQBI,
-    this.applicableK1s()[1]?.partnershipName,
-    this.applicableK1s()[1]?.partnershipEin,
-    this.applicableK1s()[1]?.section199AQBI,
-    this.applicableK1s()[2]?.partnershipName,
-    this.applicableK1s()[2]?.partnershipEin,
-    this.applicableK1s()[2]?.section199AQBI,
-    this.applicableK1s()[3]?.partnershipName,
-    this.applicableK1s()[3]?.partnershipEin,
-    this.applicableK1s()[3]?.section199AQBI,
-    this.applicableK1s()[4]?.partnershipName,
-    this.applicableK1s()[4]?.partnershipEin,
-    this.applicableK1s()[4]?.section199AQBI,
-    this.l2(),
-    this.l3(),
-    this.l4(),
-    this.l5(),
-    this.l6(),
-    this.l7(),
-    this.l8(),
-    this.l9(),
-    this.l10(),
-    this.l11(),
-    this.l12(),
-    this.l13(),
-    this.l14(),
-    this.l15(),
-    this.l16(),
-    this.l17()
+    this.k1sOnCopy()[0]?.partnershipName,
+    this.k1sOnCopy()[0]?.partnershipEin,
+    this.k1sOnCopy()[0]?.section199AQBI,
+    this.k1sOnCopy()[1]?.partnershipName,
+    this.k1sOnCopy()[1]?.partnershipEin,
+    this.k1sOnCopy()[1]?.section199AQBI,
+    this.k1sOnCopy()[2]?.partnershipName,
+    this.k1sOnCopy()[2]?.partnershipEin,
+    this.k1sOnCopy()[2]?.section199AQBI,
+    this.k1sOnCopy()[3]?.partnershipName,
+    this.k1sOnCopy()[3]?.partnershipEin,
+    this.k1sOnCopy()[3]?.section199AQBI,
+    this.k1sOnCopy()[4]?.partnershipName,
+    this.k1sOnCopy()[4]?.partnershipEin,
+    this.k1sOnCopy()[4]?.section199AQBI,
+    this.firstCopy(this.l2()),
+    this.firstCopy(this.l3()),
+    this.firstCopy(this.l4()),
+    this.firstCopy(this.l5()),
+    this.firstCopy(this.l6()),
+    this.firstCopy(this.l7()),
+    this.firstCopy(this.l8()),
+    this.firstCopy(this.l9()),
+    this.firstCopy(this.l10()),
+    this.firstCopy(this.l11()),
+    this.firstCopy(this.l12()),
+    this.firstCopy(this.l13()),
+    this.firstCopy(this.l14()),
+    this.firstCopy(this.l15()),
+    this.firstCopy(this.l16()),
+    this.firstCopy(this.l17())
   ]
 
   // Generated from Y2025 PDF schema + fields() via scripts/migrateToNativeInstructions.ts
   // 33 TS expressions, 33 PDF fields
   fillInstructions = (): FillInstructions => {
-    const k1s = this.applicableK1s()
+    const k1s = this.k1sOnCopy()
     return [
       text('topmostSubform[0].Page1[0].f1_01[0]', this.f1040.namesString()),
       text(
@@ -174,22 +212,28 @@ export default class F8995 extends F1040Attachment {
         'topmostSubform[0].Page1[0].Table[0].Row1v[0].f1_17[0]',
         k1s[4]?.section199AQBI
       ),
-      text('topmostSubform[0].Page1[0].Line2_ReadOrder[0].f1_18[0]', this.l2()),
-      text('topmostSubform[0].Page1[0].f1_19[0]', this.l3()),
-      text('topmostSubform[0].Page1[0].f1_20[0]', this.l4()),
-      text('topmostSubform[0].Page1[0].f1_21[0]', this.l5()),
-      text('topmostSubform[0].Page1[0].Line6_ReadOrder[0].f1_22[0]', this.l6()),
-      text('topmostSubform[0].Page1[0].f1_23[0]', this.l7()),
-      text('topmostSubform[0].Page1[0].f1_24[0]', this.l8()),
-      text('topmostSubform[0].Page1[0].f1_25[0]', this.l9()),
-      text('topmostSubform[0].Page1[0].f1_26[0]', this.l10()),
-      text('topmostSubform[0].Page1[0].f1_27[0]', this.l11()),
-      text('topmostSubform[0].Page1[0].f1_28[0]', this.l12()),
-      text('topmostSubform[0].Page1[0].f1_29[0]', this.l13()),
-      text('topmostSubform[0].Page1[0].f1_30[0]', this.l14()),
-      text('topmostSubform[0].Page1[0].f1_31[0]', this.l15()),
-      text('topmostSubform[0].Page1[0].f1_32[0]', this.l16()),
-      text('topmostSubform[0].Page1[0].f1_33[0]', this.l17())
+      text(
+        'topmostSubform[0].Page1[0].Line2_ReadOrder[0].f1_18[0]',
+        this.firstCopy(this.l2())
+      ),
+      text('topmostSubform[0].Page1[0].f1_19[0]', this.firstCopy(this.l3())),
+      text('topmostSubform[0].Page1[0].f1_20[0]', this.firstCopy(this.l4())),
+      text('topmostSubform[0].Page1[0].f1_21[0]', this.firstCopy(this.l5())),
+      text(
+        'topmostSubform[0].Page1[0].Line6_ReadOrder[0].f1_22[0]',
+        this.firstCopy(this.l6())
+      ),
+      text('topmostSubform[0].Page1[0].f1_23[0]', this.firstCopy(this.l7())),
+      text('topmostSubform[0].Page1[0].f1_24[0]', this.firstCopy(this.l8())),
+      text('topmostSubform[0].Page1[0].f1_25[0]', this.firstCopy(this.l9())),
+      text('topmostSubform[0].Page1[0].f1_26[0]', this.firstCopy(this.l10())),
+      text('topmostSubform[0].Page1[0].f1_27[0]', this.firstCopy(this.l11())),
+      text('topmostSubform[0].Page1[0].f1_28[0]', this.firstCopy(this.l12())),
+      text('topmostSubform[0].Page1[0].f1_29[0]', this.firstCopy(this.l13())),
+      text('topmostSubform[0].Page1[0].f1_30[0]', this.firstCopy(this.l14())),
+      text('topmostSubform[0].Page1[0].f1_31[0]', this.firstCopy(this.l15())),
+      text('topmostSubform[0].Page1[0].f1_32[0]', this.firstCopy(this.l16())),
+      text('topmostSubform[0].Page1[0].f1_33[0]', this.firstCopy(this.l17()))
     ]
   }
 }
