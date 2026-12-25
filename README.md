@@ -58,6 +58,12 @@ This project is built by a growing community. If you notice an error in the outp
 
 The project is available strictly via client side. Data is persisted to the site's localstorage so _no personal information ever leaves the user's computer._ For those who want extra security, the codebase can also be built as a [desktop application](#desktop-application).
 
+### Optional AI assistance
+
+The [UsTaxes agent skill](.agents/skills/ustaxes/SKILL.md) helps an assistant navigate the browser interview and check which forms appear in the PDF. In Codex, open this repository and try `Use $ustaxes to check which boxes I can enter from a 2025 1099-INT.`
+
+An assistant with browser or file access may send visible data to its provider. Use form names and box numbers for coverage questions. Keep real returns, backups and personal identifiers out of chat.
+
 ## Contributing
 
 Thank you for taking the time to contribute; let's make tax filing free for everyone! 🎉
