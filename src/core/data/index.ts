@@ -784,6 +784,8 @@ export interface OtherEarnedIncome {
   householdEmployeeWages?: number
   /** Tip income not reported on W-2 box 7 or line 1a (F1040 line 1c). */
   unreportedTips?: number
+  /** Whose tips `unreportedTips` are. The primary taxpayer's if not set. */
+  unreportedTipsPersonRole?: PersonRole.PRIMARY | PersonRole.SPOUSE
   /** Medicaid waiver payments not reported on W-2 box 1 (F1040 line 1d). */
   medicaidWaiverPayments?: number
   /**
