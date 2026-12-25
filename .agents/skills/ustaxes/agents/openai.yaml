@@ -1,0 +1,4 @@
+interface:
+  display_name: 'UsTaxes'
+  short_description: 'Prepare and review Form 1040 drafts on UsTaxes.org'
+  default_prompt: 'Use $ustaxes to check which of my forms UsTaxes supports for my tax year and guide me through the browser interview.'
