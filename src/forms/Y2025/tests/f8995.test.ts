@@ -106,10 +106,82 @@ describe('Form 8995 QBI losses (2025)', () => {
   it('attaches no Form 8995 when no K-1 has QBI', () => {
     expect(makeReturn(100000, [k1('Zero', 0)]).f8995).toBeUndefined()
   })
+})
 
-  it('keeps Form 8995-A on positive K-1s until its loss netting exists', () => {
-    const f1040 = makeReturn(400000, [k1('Gain', 10000), k1('Loss', -4000)])
+// 2025 Schedule C (Form 8995-A): losses are apportioned among all businesses
+// with positive QBI in proportion to that QBI, before lines 2 to 15.
+describe('Form 8995-A QBI loss netting (2025)', () => {
+  const withWages = (
+    name: string,
+    section199AQBI: number,
+    w2Wages: number
+  ): ScheduleK1Form1065 => ({ ...k1(name, section199AQBI), w2Wages })
+
+  const form8995A = (f1040: F1040): F8995A => {
     expect(f1040.f8995).toBeInstanceOf(F8995A)
-    expect(f1040.f8995?.applicableK1s()).toHaveLength(1)
+    return f1040.f8995 as F8995A
+  }
+
+  it('gives the same deduction on both sides of the threshold', () => {
+    const k1s = [withWages('Gain', 10000, 50000), k1('Loss', -4000)]
+    const below = makeReturn(200000, k1s)
+    expect(below.f8995).not.toBeInstanceOf(F8995A)
+    expect(below.l13a()).toBe(1200)
+
+    // Just above the threshold, and beyond the phase-in range.
+    for (const wages of [210000, 400000]) {
+      const above = makeReturn(wages, k1s)
+      const f8995a = form8995A(above)
+      expect(f8995a.applicableK1s().map((k) => k.partnershipName)).toEqual([
+        'Gain'
+      ])
+      expect(f8995a.l2a()).toBe(6000)
+      expect(f8995a.l2b()).toBeUndefined()
+      expect(above.l13a()).toBeCloseTo(1200, 6)
+    }
+  })
+
+  it('apportions losses in proportion to QBI, wherever the loss is listed', () => {
+    const f1040 = makeReturn(400000, [
+      k1('Loss 1', -3000),
+      withWages('Large', 30000, 50000),
+      k1('Loss 2', -5000),
+      withWages('Small', 10000, 50000)
+    ])
+    const f8995a = form8995A(f1040)
+    expect(f8995a.l2a()).toBe(24000)
+    expect(f8995a.l2b()).toBe(8000)
+    expect(f1040.l13a()).toBeCloseTo(6400, 6)
+  })
+
+  it('nets losses across every copy of the form', () => {
+    const f1040 = makeReturn(400000, [
+      ...['A', 'B', 'C', 'D'].map((name) => withWages(name, 10000, 50000)),
+      k1('Loss', -8000)
+    ])
+    const f8995a = form8995A(f1040)
+    const copies = f8995a.copies()
+    expect(copies).toHaveLength(1)
+    expect([f8995a.l2a(), f8995a.l2b(), f8995a.l2c()]).toEqual([
+      8000, 8000, 8000
+    ])
+    expect(copies[0].l2a()).toBe(8000)
+    expect(f1040.l13a()).toBeCloseTo(6400, 6)
+  })
+
+  it('still applies the wage limit to the netted QBI', () => {
+    const k1s = [
+      withWages('Gain', 10000, 1000),
+      withWages('Loss', -4000, 50000)
+    ]
+    // Line 10 is 50% of the profitable business's own wages, $500, against
+    // 20% of $6,000 on line 3. Taxable income before QBI is $232,050 + $6,000
+    // - $15,750 = $222,300, so half of the $700 difference is phased in.
+    const phaseIn = makeReturn(232050, k1s)
+    expect(form8995A(phaseIn).l10a()).toBe(500)
+    expect(phaseIn.l13a()).toBeCloseTo(850, 6)
+
+    // Beyond the phase-in range the wage limit applies in full.
+    expect(makeReturn(400000, k1s).l13a()).toBe(500)
   })
 })
