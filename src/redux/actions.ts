@@ -23,7 +23,8 @@ import type {
   HealthSavingsAccountDateString,
   InformationDateString,
   Credit,
-  EditCreditAction
+  EditCreditAction,
+  ResidentialEnergy
 } from 'ustaxes/core/data'
 
 import type {
@@ -94,7 +95,8 @@ export enum ActionName {
   REMOVE_SCHEDULE_K1_F1065 = 'SCHEDULE_K1_F1065/REMOVE',
   ADD_CREDIT = 'CREDIT/ADD',
   EDIT_CREDIT = 'CREDIT/EDIT',
-  REMOVE_CREDIT = 'CREDIT/REMOVE'
+  REMOVE_CREDIT = 'CREDIT/REMOVE',
+  SET_RESIDENTIAL_ENERGY = 'SET_RESIDENTIAL_ENERGY'
 }
 
 interface Save<T, R> {
@@ -179,6 +181,10 @@ type RemoveScheduleK1Form1065 = Save<
 type AddCredit = Save<typeof ActionName.ADD_CREDIT, Credit>
 type EditCredit = Save<typeof ActionName.EDIT_CREDIT, EditCreditAction>
 type RemoveCredit = Save<typeof ActionName.REMOVE_CREDIT, number>
+type SetResidentialEnergy = Save<
+  typeof ActionName.SET_RESIDENTIAL_ENERGY,
+  ResidentialEnergy
+>
 
 export type Actions =
   | SaveRefundInfo
@@ -230,6 +236,7 @@ export type Actions =
   | AddCredit
   | EditCredit
   | RemoveCredit
+  | SetResidentialEnergy
 
 export type SignalAction = (year: TaxYear) => Actions
 export type ActionCreator<A> = (formData: A) => SignalAction
@@ -523,3 +530,9 @@ export const removeCredit: ActionCreator<number> = makeActionCreator(
   ActionName.REMOVE_CREDIT,
   indexValidator
 )
+
+export const setResidentialEnergy: ActionCreator<ResidentialEnergy> =
+  makeActionCreator(
+    ActionName.SET_RESIDENTIAL_ENERGY,
+    validators.residentialEnergy
+  )
