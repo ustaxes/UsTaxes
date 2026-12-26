@@ -269,7 +269,10 @@ const scheduleK1Form1065: Arbitrary<types.ScheduleK1Form1065> = fc
     posCurrency(100000),
     posCurrency(100000),
     posCurrency(100000),
-    posCurrency(100000)
+    posCurrency(100000),
+    fc.boolean(),
+    fc.boolean(),
+    fc.option(posCurrency(50000), { nil: undefined })
   )
   .map(
     ([
@@ -283,7 +286,10 @@ const scheduleK1Form1065: Arbitrary<types.ScheduleK1Form1065> = fc
       selfEmploymentEarningsB,
       selfEmploymentEarningsC,
       distributionsCodeAAmount,
-      section199AQBI
+      section199AQBI,
+      isPassive,
+      passiveLoss,
+      priorYearUnallowedLoss
     ]) => {
       return {
         personRole: types.PersonRole.PRIMARY,
@@ -291,8 +297,14 @@ const scheduleK1Form1065: Arbitrary<types.ScheduleK1Form1065> = fc
         partnershipEin: ein,
         partnerOrSCorp: 'P',
         isForeign: false,
-        isPassive: false,
-        ordinaryBusinessIncome,
+        isPassive,
+        // A passive K-1 can have a loss, so Form 8582 limits it. Only
+        // positive amounts are negated, since -0 doesn't survive a save
+        // and load.
+        ordinaryBusinessIncome:
+          isPassive && passiveLoss && ordinaryBusinessIncome > 0
+            ? -ordinaryBusinessIncome
+            : ordinaryBusinessIncome,
         interestIncome,
         guaranteedPaymentsForServices,
         guaranteedPaymentsForCapital,
@@ -300,7 +312,8 @@ const scheduleK1Form1065: Arbitrary<types.ScheduleK1Form1065> = fc
         selfEmploymentEarningsB,
         selfEmploymentEarningsC,
         distributionsCodeAAmount,
-        section199AQBI
+        section199AQBI,
+        priorYearUnallowedLoss: isPassive ? priorYearUnallowedLoss : undefined
       }
     }
   )
@@ -480,7 +493,8 @@ export class Arbitraries {
         propertyType,
         words,
         fc.boolean(),
-        propertyExpenses
+        propertyExpenses,
+        fc.option(posCurrency(50000), { nil: undefined })
       )
       .map(
         ([
@@ -490,7 +504,8 @@ export class Arbitraries {
           propertyType,
           otherPropertyType,
           qualifiedJointVenture,
-          expenses
+          expenses,
+          priorYearUnallowedLoss
         ]) => ({
           address,
           rentalDays,
@@ -499,7 +514,8 @@ export class Arbitraries {
           propertyType,
           otherPropertyType,
           qualifiedJointVenture,
-          expenses
+          expenses,
+          priorYearUnallowedLoss
         })
       )
 
