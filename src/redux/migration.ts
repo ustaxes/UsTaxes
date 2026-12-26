@@ -71,6 +71,18 @@ function migratePrimaryOrSpouse(p: Spouse | PrimaryPerson) {
   return p
 }
 
+/**
+ * A file saved before a tax year was added has no entry for that year.
+ * Give it a blank one, so the migrations below can rely on every year
+ * being present.
+ */
+const withEveryYear = <S extends USTState>(state: S): S =>
+  enumKeys(TaxYears).reduce(
+    (acc, year) =>
+      acc[year] === undefined ? { ...acc, [year]: blankState } : acc,
+    state
+  )
+
 export const migrateAgeAndBlindness = <S extends USTState>(state: S): S =>
   enumKeys(TaxYears).reduce((acc, year) => {
     if (acc[year].taxPayer !== undefined) {
@@ -97,7 +109,7 @@ export const migrateAgeAndBlindness = <S extends USTState>(state: S): S =>
         ...acc[year]
       }
     }
-  }, state)
+  }, withEveryYear(state))
 
 /**
  * Ensures all default fields are present on each year's data
@@ -126,4 +138,4 @@ export const migrateEachYear = <S extends USTState>(state: S): S =>
         ...acc[year]
       }
     }
-  }, state)
+  }, withEveryYear(state))
