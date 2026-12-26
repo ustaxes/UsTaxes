@@ -220,13 +220,13 @@ export default class ScheduleEIC extends F1040Attachment {
    * midpoint of the interval.
    *
    * @param income The earned income
-   * @returns the earned income rounded to the nearest 25
+   * @returns the midpoint of the $50 table row containing the income
    */
   roundIncome = (income: number): number => {
     if (income < 1) {
       return 0
     }
-    return Math.round(Math.round(income) / 50) * 50 + 25
+    return Math.floor(income / 50) * 50 + 25
   }
 
   /**
@@ -261,12 +261,19 @@ export default class ScheduleEIC extends F1040Attachment {
       return 0
     }
 
+    // A row that reaches into the plateau shows the maximum credit, even when
+    // its midpoint is outside it.
+    const formula = f[this.qualifyingDependents().length]
+    const [, plateau, phaseOut] = formula
+    const rowStart = Math.floor(income / 50) * 50
+    if (rowStart + 50 > plateau.lowerBound && rowStart < phaseOut.lowerBound) {
+      return plateau.f(income)
+    }
+
+    // The EIC Table amounts are whole dollars.
     return Math.max(
       0,
-      evaluatePiecewise(
-        f[this.qualifyingDependents().length],
-        this.roundIncome(income)
-      )
+      Math.round(evaluatePiecewise(formula, this.roundIncome(income)))
     )
   }
 

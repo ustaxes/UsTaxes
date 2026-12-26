@@ -8,11 +8,6 @@
 export const enumKeys = <A extends object>(a: A): Array<keyof typeof a> =>
   Object.keys(a).filter((k) => isNaN(Number(k))) as Array<keyof typeof a>
 
-export const linear =
-  (m: number, b: number) =>
-  (x: number): number =>
-    b + m * x
-
 // Lower bound, and function to apply above that bound.
 interface Piece {
   lowerBound: number

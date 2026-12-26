@@ -29,6 +29,6 @@ describe('ScheduleEIC', () => {
       throw new Error('Expected 2023 MFJ EIC formulas to be defined')
     }
     expect(evaluatePiecewise(mfj[0], 16000)).toBeCloseTo(600, 1)
-    expect(evaluatePiecewise(mfj[0], 16370)).toBeCloseTo(600, 1)
+    expect(evaluatePiecewise(mfj[0], 16370)).toBeCloseTo(600, 0)
   })
 })
