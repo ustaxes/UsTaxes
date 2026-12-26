@@ -37,7 +37,10 @@ import type {
   EditIraAction,
   EditAssetAction,
   EditF3921Action,
-  EditScheduleK1Form1065Action
+  EditScheduleK1Form1065Action,
+  EducationExpenses,
+  EditEducationExpensesAction,
+  EducationCreditQuestions
 } from 'ustaxes/core/data'
 import * as validators from 'ustaxes/core/data/validate'
 import { index as indexValidator } from 'ustaxes/core/data/validate'
@@ -94,7 +97,11 @@ export enum ActionName {
   REMOVE_SCHEDULE_K1_F1065 = 'SCHEDULE_K1_F1065/REMOVE',
   ADD_CREDIT = 'CREDIT/ADD',
   EDIT_CREDIT = 'CREDIT/EDIT',
-  REMOVE_CREDIT = 'CREDIT/REMOVE'
+  REMOVE_CREDIT = 'CREDIT/REMOVE',
+  ADD_EDUCATION_EXPENSES = 'EDUCATION_EXPENSES/ADD',
+  EDIT_EDUCATION_EXPENSES = 'EDUCATION_EXPENSES/EDIT',
+  REMOVE_EDUCATION_EXPENSES = 'EDUCATION_EXPENSES/REMOVE',
+  SET_EDUCATION_CREDIT_QUESTIONS = 'EDUCATION_CREDIT_QUESTIONS/SET'
 }
 
 interface Save<T, R> {
@@ -179,6 +186,22 @@ type RemoveScheduleK1Form1065 = Save<
 type AddCredit = Save<typeof ActionName.ADD_CREDIT, Credit>
 type EditCredit = Save<typeof ActionName.EDIT_CREDIT, EditCreditAction>
 type RemoveCredit = Save<typeof ActionName.REMOVE_CREDIT, number>
+type AddEducationExpenses = Save<
+  typeof ActionName.ADD_EDUCATION_EXPENSES,
+  EducationExpenses
+>
+type EditEducationExpenses = Save<
+  typeof ActionName.EDIT_EDUCATION_EXPENSES,
+  EditEducationExpensesAction
+>
+type RemoveEducationExpenses = Save<
+  typeof ActionName.REMOVE_EDUCATION_EXPENSES,
+  number
+>
+type SetEducationCreditQuestions = Save<
+  typeof ActionName.SET_EDUCATION_CREDIT_QUESTIONS,
+  EducationCreditQuestions
+>
 
 export type Actions =
   | SaveRefundInfo
@@ -230,6 +253,10 @@ export type Actions =
   | AddCredit
   | EditCredit
   | RemoveCredit
+  | AddEducationExpenses
+  | EditEducationExpenses
+  | RemoveEducationExpenses
+  | SetEducationCreditQuestions
 
 export type SignalAction = (year: TaxYear) => Actions
 export type ActionCreator<A> = (formData: A) => SignalAction
@@ -523,3 +550,26 @@ export const removeCredit: ActionCreator<number> = makeActionCreator(
   ActionName.REMOVE_CREDIT,
   indexValidator
 )
+
+export const addEducationExpenses: ActionCreator<EducationExpenses> =
+  makeActionCreator(
+    ActionName.ADD_EDUCATION_EXPENSES,
+    validators.educationExpenses
+  )
+
+export const editEducationExpenses: ActionCreator<EditEducationExpensesAction> =
+  makeActionCreator(
+    ActionName.EDIT_EDUCATION_EXPENSES,
+    validators.editEducationExpensesAction
+  )
+
+export const removeEducationExpenses: ActionCreator<number> = makeActionCreator(
+  ActionName.REMOVE_EDUCATION_EXPENSES,
+  indexValidator
+)
+
+export const setEducationCreditQuestions: ActionCreator<EducationCreditQuestions> =
+  makeActionCreator(
+    ActionName.SET_EDUCATION_CREDIT_QUESTIONS,
+    validators.educationCreditQuestions
+  )

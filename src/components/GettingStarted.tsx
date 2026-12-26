@@ -56,6 +56,7 @@ export default function GettingStarted(): ReactElement {
         <li>1099-B</li>
         <li>1099-DA (2025 only; totals on Schedule D, not Form 8949)</li>
         <li>1098-E</li>
+        <li>1098-T (2025 only)</li>
         <li>1099-R (normal IRA and pension distributions)</li>
         <li>SSA-1099</li>
         <li>Letter 6419 (advance Child Tax Credit, 2021 only)</li>
@@ -88,6 +89,7 @@ export default function GettingStarted(): ReactElement {
           carryforward)
         </li>
         <li>Form 8880 (Saver’s Credit, 2025 only; partial support)</li>
+        <li>Form 8863 (education credits, 2025 only)</li>
         <li>
           Forms 4547, 4797, 5329, 8839, and Schedule R (2025 only; partial
           support with no interview fields)
@@ -101,10 +103,10 @@ export default function GettingStarted(): ReactElement {
       </ul>
       <p>
         For 2025, the app can calculate amounts from Forms 2441 (dependent
-        care), 8863 (education), 8962 (premium tax credit), 4137 (unreported
-        tips), and 8919 (uncollected payroll taxes), but it has no interview
-        fields for them and does not include those forms in the PDF. There is no
-        foreign tax credit interview field or Form 1116 attachment. See the{' '}
+        care), 8962 (premium tax credit), 4137 (unreported tips), and 8919
+        (uncollected payroll taxes), but it has no interview fields for them and
+        does not include those forms in the PDF. There is no foreign tax credit
+        interview field or Form 1116 attachment. See the{' '}
         <Link href={urls.coverageTracker}>2025 federal coverage tracker</Link>{' '}
         for other limitations.
       </p>

@@ -285,6 +285,7 @@ export default class F1040 extends F1040Base {
       this.f5695,
       this.f6251,
       this.f8814,
+      this.f8863,
       this.f8880,
       this.f8888,
       this.f8889,
