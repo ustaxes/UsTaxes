@@ -224,15 +224,15 @@ export default class ScheduleEIC extends F1040Attachment {
    * Based on the earned income and filing status, calculate the
    * allowed EITC.
    *
-   * For tax year 2020, IRS Rev. Proc. 2019-44 outlines the required
+   * For tax year 2025, IRS Rev. Proc. 2024-40 outlines the required
    * calculation for the EITC based on number of qualifying children
    * and filing status.
    *
-   * https://www.irs.gov/pub/irs-drop/rp-19-44.pdf
+   * https://www.irs.gov/pub/irs-drop/rp-24-40.pdf
    *
    * IRS publication 596 provides a table that can be used
    * to figure the EITC, and is the basis of online calculators published
-   * by IRS. This table uses the formulas outlined in Rev Proc 2019-44
+   * by IRS. This table uses the formulas outlined in Rev Proc 2024-40
    * but applies them to incomes lying in $50 intervals, with the midpoint
    * of those intervals used to calculate the credit for the entire window.
    * For example, if the taxpayer has an earned income of $5000, the amount
