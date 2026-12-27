@@ -134,7 +134,7 @@ export enum Income1099Type {
   R = 'R',
   DA = 'DA',
   SSA = 'SSA',
-  G = 'G' 
+  G = 'G'
 }
 
 export interface F1099BData {
