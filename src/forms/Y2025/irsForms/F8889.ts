@@ -3,6 +3,7 @@ import type {
   Person,
   HealthSavingsAccount
 } from 'ustaxes/core/data'
+import { FilingStatus } from 'ustaxes/core/data'
 import { sumFields } from 'ustaxes/core/irsForms/util'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type F8853 from './F8853'
@@ -21,35 +22,32 @@ type PerMonthContributionType = {
 export default class F8889 extends F1040Attachment {
   tag: FormTag = 'f8889'
   sequenceIndex = 52
-  // these should only be the HSAs that belong to this person
-  // the person can be either the primary person or the spouse
+  // The HSAs that decide this person's coverage: their own and, if married,
+  // any with family coverage. Only used to figure the contribution limit.
   hsas: HealthSavingsAccount<Date>[]
+  // The HSAs that belong to this person, who can be either the primary person
+  // or the spouse. Contributions and distributions only come from these.
+  ownHsas: HealthSavingsAccount<Date>[]
   f8853?: F8853
   person: Person
   state: Information
   perMonthContributions: PerMonthContributionType
   readonly firstDayOfLastMonth: Date
 
-  isNeeded = (): boolean => {
-    return this.f1040.info.healthSavingsAccounts.some(
-      (h) => h.personRole === this.person.role || h.coverageType === 'family'
-    )
-  }
+  isNeeded = (): boolean =>
+    this.ownHsas.length > 0 || (this.hsas.length > 0 && this.l9() > 0)
 
   constructor(f1040: F1040, person: Person) {
     super(f1040)
     this.f8853 = f1040.f8853
     this.person = person
     this.state = f1040.info
-    // The relevant HSAs are the ones either for this person or any that
-    // have family coverage.
     this.hsas = this.state.healthSavingsAccounts
-      .filter((h) => {
-        if (h.personRole == person.role || h.coverageType == 'family') {
-          return true
-        }
-        return false
-      })
+      .filter(
+        (h) =>
+          h.personRole === person.role ||
+          (this.isMarried() && h.coverageType === 'family')
+      )
       .map((h) => {
         return {
           ...h,
@@ -57,11 +55,51 @@ export default class F8889 extends F1040Attachment {
           endDate: new Date(h.endDate)
         }
       })
+    this.ownHsas = this.hsas.filter((h) => h.personRole === person.role)
     this.firstDayOfLastMonth = new Date(CURRENT_YEAR, 11, 1)
     this.perMonthContributions = {
       amount: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       type: new Array<ContributionType>(12)
     }
+  }
+
+  isMarried = (): boolean => {
+    const { filingStatus } = this.state.taxPayer
+    return (
+      filingStatus === FilingStatus.MFJ || filingStatus === FilingStatus.MFS
+    )
+  }
+
+  // Employer contributions (W-2 box 12 code W) also mean the spouse has an HSA
+  spouseHasHsa = (): boolean =>
+    this.isMarried() &&
+    (this.state.healthSavingsAccounts.some(
+      (h) => h.personRole !== this.person.role
+    ) ||
+      this.state.w2s.some(
+        (w2) => w2.personRole !== this.person.role && (w2.box12?.W ?? 0) > 0
+      ))
+
+  /** The part of the family limit it takes to cover this person's contributions. */
+  neededLimit = (): number =>
+    Math.max(0, this.l2() + this.l11() - (this.l7() ?? 0))
+
+  /**
+   * Spouses may divide the family limit any way they agree on. Split it equally,
+   * unless one spouse needs more than half and the other needs less.
+   */
+  shareOfFamilyLimit = (): number => {
+    const half = Math.round(this.l5() / 2)
+    const spouseForm =
+      this === this.f1040.f8889 ? this.f1040.f8889Spouse : this.f1040.f8889
+    // There is no form for the spouse on a separate return
+    if (spouseForm === undefined) return half
+    const leftBySpouse = this.l5() - spouseForm.neededLimit()
+    // The middle one of the three
+    return Math.max(
+      Math.min(half, leftBySpouse),
+      Math.min(Math.max(half, leftBySpouse), this.neededLimit())
+    )
   }
 
   calculatePerMonthLimits = (): void => {
@@ -189,14 +227,15 @@ export default class F8889 extends F1040Attachment {
        Because you and your spouse are considered to have family coverage on December 1, your contribution limit is
        $8,550 (the family coverage maximum). You and your spouse can divide this amount in any allocation to which
       you agree (such as allocating nothing to one spouse).*/
-    if (!this.hsas.some((h) => h.coverageType === 'family')) {
+    if (
+      !this.spouseHasHsa() ||
+      !this.hsas.some((h) => h.coverageType === 'family')
+    ) {
       return this.l5()
     }
 
     if (this.lastMonthCoverage() === 'family') {
-      // TODO: This hard codes the allocation at 50% for each spouse but the
-      // rules say any contribution allowcation is allowed
-      return Math.round(this.l5() / 2)
+      return this.shareOfFamilyLimit()
     } else {
       // get the number of months of family coverage
       const familyMonths: number = this.perMonthContributions.type.filter(
@@ -228,7 +267,7 @@ export default class F8889 extends F1040Attachment {
     and are not included on line 2.
   */
   l2 = (): number =>
-    this.hsas.reduce((total, hsa) => hsa.contributions + total, 0)
+    this.ownHsas.reduce((total, hsa) => hsa.contributions + total, 0)
 
   l3 = (): number => this.contributionLimit()
   l4 = (): number => sumFields([this.f8853?.l1(), this.f8853?.l2()])
@@ -258,7 +297,7 @@ export default class F8889 extends F1040Attachment {
       .filter((w2) => w2.personRole == this.person.role)
       .reduce((res, w2) => res + (w2.box12?.W ?? 0), 0)
   l10 = (): number | undefined => {
-    const total = this.hsas.reduce(
+    const total = this.ownHsas.reduce(
       (sum, hsa) => sum + (hsa.fundingDistribution ?? 0),
       0
     )
@@ -268,9 +307,9 @@ export default class F8889 extends F1040Attachment {
   l12 = (): number => Math.max(0, this.l8() - this.l11())
   l13 = (): number => Math.min(this.l2(), this.l12())
   l14a = (): number =>
-    this.hsas.reduce((total, hsa) => hsa.totalDistributions + total, 0)
+    this.ownHsas.reduce((total, hsa) => hsa.totalDistributions + total, 0)
   l14b = (): number | undefined => {
-    const total = this.hsas.reduce(
+    const total = this.ownHsas.reduce(
       (sum, hsa) => sum + (hsa.archerMsaRollover ?? 0),
       0
     )
@@ -278,14 +317,14 @@ export default class F8889 extends F1040Attachment {
   }
   l14c = (): number => Math.max(0, this.l14a() - (this.l14b() ?? 0))
   l15 = (): number =>
-    this.hsas.reduce((total, hsa) => hsa.qualifiedDistributions + total, 0)
+    this.ownHsas.reduce((total, hsa) => hsa.qualifiedDistributions + total, 0)
   l16 = (): number => Math.max(0, this.l14c() - this.l15())
   l17a = (): boolean => false
   // TODO: add in logic for when line 17a is true
   l17b = (): number | undefined => Math.round(this.l16() * 0.2)
 
   l18 = (): number | undefined => {
-    const total = this.hsas.reduce(
+    const total = this.ownHsas.reduce(
       (sum, hsa) => sum + (hsa.lastMonthRuleTestingFailureIncome ?? 0),
       0
     )
@@ -293,7 +332,7 @@ export default class F8889 extends F1040Attachment {
   }
 
   l19 = (): number | undefined => {
-    const total = this.hsas.reduce(
+    const total = this.ownHsas.reduce(
       (sum, hsa) => sum + (hsa.fundingDistributionTestingFailureIncome ?? 0),
       0
     )
