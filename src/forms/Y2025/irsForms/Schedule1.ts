@@ -17,7 +17,7 @@ export default class Schedule1 extends F1040Attachment {
     this.otherIncomeStrings = new Set<string>()
   }
 
-  isNeeded = (): boolean =>
+  private hasRelatedForms = (): boolean =>
     this.f1040.scheduleE.isNeeded() ||
     (this.f1040.studentLoanInterestWorksheet !== undefined &&
       this.f1040.studentLoanInterestWorksheet.notMFS() &&
@@ -25,6 +25,9 @@ export default class Schedule1 extends F1040Attachment {
     this.f1040.f8889.isNeeded() ||
     (this.f1040.f8889Spouse?.isNeeded() ?? false) ||
     (this.f1040.scheduleC?.isNeeded() ?? false) ||
+    (this.f1040.f4797?.isNeeded() ?? false)
+
+  private hasPartIIncome = (): boolean =>
     (this.f1040.info.otherIncome?.taxableStateLocalRefunds ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.unemploymentCompensation ?? 0) > 0 ||
     this.f1040
@@ -36,17 +39,23 @@ export default class Schedule1 extends F1040Attachment {
           (form.form.rtaaPayments ?? 0) > 0 ||
           form.form.taxableGrantAmount > 0
       ) ||
+    (this.f1040.info.otherIncome?.prizesAndAwards ?? 0) > 0 ||
+    (this.f1040.info.otherIncome?.juryDutyFees ?? 0) > 0 ||
+    (this.f1040.info.otherIncome?.wagePaidWhileIncarcerated ?? 0) > 0
+
+  private hasPartIIAdjustments = (): boolean =>
     (this.f1040.info.otherIncome?.educatorExpenses ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.spouseEducatorExpenses ?? 0) > 0 ||
     this.f1040.info.otherIncome?.iraDeduction !== undefined ||
     (this.l16() ?? 0) > 0 ||
     (this.l17() ?? 0) > 0 ||
     this.f1040.info.otherIncome?.earlyWithdrawalPenalty !== undefined ||
-    (this.f1040.f4797?.isNeeded() ?? false) ||
-    (this.f1040.info.otherIncome?.form2106Expenses ?? 0) > 0 ||
-    (this.f1040.info.otherIncome?.prizesAndAwards ?? 0) > 0 ||
-    (this.f1040.info.otherIncome?.juryDutyFees ?? 0) > 0 ||
-    (this.f1040.info.otherIncome?.wagePaidWhileIncarcerated ?? 0) > 0
+    (this.f1040.info.otherIncome?.form2106Expenses ?? 0) > 0
+
+  isNeeded = (): boolean =>
+    this.hasRelatedForms() ||
+    this.hasPartIIncome() ||
+    this.hasPartIIAdjustments()
 
   l1 = (): number | undefined => {
     const refunds = [
