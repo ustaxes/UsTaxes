@@ -10,7 +10,9 @@ import type { Dispatch } from 'redux'
 import type { FSRecover } from 'ustaxes/redux/fs/Actions'
 import { fsRecover } from 'ustaxes/redux/fs/Actions'
 import { blankYearTaxesState } from 'ustaxes/redux/data'
+import type { USTState } from 'ustaxes/redux/store'
 import { createStore } from 'ustaxes/redux/store'
+import { migrateAgeAndBlindness } from 'ustaxes/redux/migration'
 
 // Load data the way User Settings > Load does.
 const load = (data: string) => {
@@ -63,6 +65,25 @@ describe('FS Recover / Save', () => {
     expect(d.dateOfBirth).toEqual(new Date(2010, 0, 1))
     expect(d.isBlind).toBe(false)
     expect(d.qualifyingInfo).toEqual({ numberOfMonths: 12, isStudent: true })
+  })
+
+  it('should load a file saved before a tax year was added', () => {
+    // A file saved by an older version has no entry for a year added since.
+    const old = JSON.parse(stateToString(blankYearTaxesState)) as Record<
+      string,
+      unknown
+    >
+    delete old.Y2025
+    expect(load(JSON.stringify(old)).Y2025).toEqual(blankYearTaxesState.Y2025)
+  })
+
+  it('should fill in a missing year when only the age migration runs', () => {
+    // Local storage older than version 1 runs this migration on its own.
+    const old: Partial<USTState> = { ...blankYearTaxesState }
+    delete old.Y2025
+    expect(migrateAgeAndBlindness(old as USTState).Y2025).toEqual(
+      blankYearTaxesState.Y2025
+    )
   })
 })
 
