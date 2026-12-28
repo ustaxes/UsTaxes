@@ -19,6 +19,9 @@ type PerMonthContributionType = {
   type: ContributionType[]
 }
 
+const median = (a: number, b: number, c: number): number =>
+  Math.max(Math.min(a, b), Math.min(Math.max(a, b), c))
+
 export default class F8889 extends F1040Attachment {
   tag: FormTag = 'f8889'
   sequenceIndex = 52
@@ -70,7 +73,9 @@ export default class F8889 extends F1040Attachment {
     )
   }
 
-  // Employer contributions (W-2 box 12 code W) also mean the spouse has an HSA
+  // Employer contributions (W-2 box 12 code W) also mean the spouse has an HSA.
+  // On a separate return this only knows about a spouse's HSA if it was entered.
+  // If it was not, line 6 is the whole family limit, which is too high.
   spouseHasHsa = (): boolean =>
     this.isMarried() &&
     (this.state.healthSavingsAccounts.some(
@@ -89,17 +94,16 @@ export default class F8889 extends F1040Attachment {
    * unless one spouse needs more than half and the other needs less.
    */
   shareOfFamilyLimit = (): number => {
-    const half = Math.round(this.l5() / 2)
-    const spouseForm =
-      this === this.f1040.f8889 ? this.f1040.f8889Spouse : this.f1040.f8889
+    const isPrimary = this === this.f1040.f8889
+    // Round down for one spouse and up for the other, so that the shares add up
+    const half = isPrimary
+      ? Math.floor(this.l5() / 2)
+      : Math.ceil(this.l5() / 2)
+    const spouseForm = isPrimary ? this.f1040.f8889Spouse : this.f1040.f8889
     // There is no form for the spouse on a separate return
     if (spouseForm === undefined) return half
     const leftBySpouse = this.l5() - spouseForm.neededLimit()
-    // The middle one of the three
-    return Math.max(
-      Math.min(half, leftBySpouse),
-      Math.min(Math.max(half, leftBySpouse), this.neededLimit())
-    )
+    return median(half, leftBySpouse, this.neededLimit())
   }
 
   calculatePerMonthLimits = (): void => {

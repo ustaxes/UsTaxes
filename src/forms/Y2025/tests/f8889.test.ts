@@ -6,6 +6,7 @@ import type {
 import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import F1040 from '../irsForms/F1040'
+import F8853 from '../irsForms/F8853'
 
 const { PRIMARY, SPOUSE } = PersonRole
 const { S, HOH, MFJ, MFS } = FilingStatus
@@ -179,6 +180,21 @@ describe('Form 8889', () => {
       expect(f1040.f8889.l6()).toEqual(l6)
       expect(f1040.f8889Spouse?.l6()).toEqual(spouseL6)
       expect(f1040.schedule1.l13()).toEqual(Math.min(mine + theirs, 8550))
+    })
+
+    it('splits an odd limit without going over it', () => {
+      const f1040 = makeReturn(MFJ, [
+        hsa(5000),
+        hsa(5000, { personRole: SPOUSE })
+      ])
+      // Line 4: Archer MSA contributions reduce the limit to 8449
+      const f8853 = new F8853(f1040)
+      f8853.l1 = () => 101
+      f1040.f8889.f8853 = f8853
+      if (f1040.f8889Spouse !== undefined) f1040.f8889Spouse.f8853 = f8853
+      expect(f1040.f8889.l6()).toEqual(4224)
+      expect(f1040.f8889Spouse?.l6()).toEqual(4225)
+      expect(f1040.schedule1.l13()).toEqual(8449)
     })
 
     it('counts employer contributions against the shared limit', () => {
