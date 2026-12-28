@@ -93,9 +93,9 @@ export default class F6251 extends F1040Attachment {
     return this.f1040.l12a()
   }
 
-  l2b = (): number | undefined => {
-    return (this.f1040.schedule1.l1() ?? 0) + this.f1040.schedule1.l8z()
-  }
+  // Only the tax refund on Schedule 1 line 1 belongs here. Line 8z holds HSA
+  // income, which isn't a tax refund, so it stays in AMTI.
+  l2b = (): number | undefined => this.f1040.schedule1.l1()
 
   // TODO: Investment interest expense (difference between regular tax and AMT)
   l2c = (): number | undefined => undefined

@@ -68,6 +68,27 @@ const baseInformation: ValidatedInformation = {
 }
 
 describe('AMT', () => {
+  it('subtracts a state tax refund on line 2b', () => {
+    const f1040 = new F1040(cloneDeep(baseInformation), [])
+    const f6251 = new F6251(f1040)
+    const before = f6251.l4() ?? 0
+    jest.spyOn(f1040.schedule1, 'l1').mockReturnValue(2000)
+
+    expect(f6251.l2b()).toEqual(2000)
+    // The refund is added to income and line 2b takes it back out
+    expect(f6251.l4()).toEqual(before)
+  })
+
+  it('does not subtract Schedule 1 line 8z on line 2b', () => {
+    const f1040 = new F1040(cloneDeep(baseInformation), [])
+    const f6251 = new F6251(f1040)
+    const before = f6251.l4() ?? 0
+    jest.spyOn(f1040.schedule1, 'l8z').mockReturnValue(3000)
+
+    expect(f6251.l2b()).toBeUndefined()
+    expect(f6251.l4()).toEqual(before + 3000)
+  })
+
   it('stock options should trigger AMT', () => {
     const information = cloneDeep(baseInformation)
     const income = baseInformation.w2s[0].income
