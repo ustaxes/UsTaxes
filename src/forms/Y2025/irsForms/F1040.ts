@@ -165,7 +165,10 @@ export default class F1040 extends F1040Base {
     this.f8889 = new F8889(this, this.info.taxPayer.primaryPerson)
 
     // add in separate form 8889 for the spouse
-    if (this.info.taxPayer.spouse) {
+    if (
+      this.info.taxPayer.filingStatus === FilingStatus.MFJ &&
+      this.info.taxPayer.spouse
+    ) {
       this.f8889Spouse = new F8889(this, this.info.taxPayer.spouse)
     }
 
