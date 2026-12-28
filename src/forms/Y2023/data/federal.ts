@@ -1,6 +1,5 @@
 import { FilingStatus } from 'ustaxes/core/data'
 import type { Piecewise } from 'ustaxes/core/util'
-import { linear } from 'ustaxes/core/util'
 
 export const CURRENT_YEAR = 2023
 
@@ -273,85 +272,48 @@ export const amt = {
 
 // https://www.irs.gov/credits-deductions/individuals/earned-income-tax-credit/earned-income-and-earned-income-tax-credit-eitc-tables#EITC%20Tables
 // line 11 caps based on step one in instructions
-const line11Caps = [17640, 46450, 52918, 56838]
+const line11Caps = [17640, 46560, 52918, 56838]
 const line11MfjCaps = [24210, 53120, 59478, 63398]
 
-type Point = [number, number]
-
-// Provided a list of points, create a piecewise function
-// that makes linear segments through the list of points.
-const toPieceWise = (points: Point[]): Piecewise =>
-  points
-    .slice(0, points.length - 1)
-    .map((point, idx) => [point, points[idx + 1]])
-    .map(([[x1, y1], [x2, y2]]) => ({
-      // starting point     slope              intercept
-      lowerBound: x1,
-      f: linear((y2 - y1) / (x2 - x1), y1 - (x1 * (y2 - y1)) / (x2 - x1))
-    }))
-
-// These points are taken directly from IRS publication
-// IRS Rev. Proc. 2022-38 for tax year 2023
+// Earned income credit amounts, IRS Rev. Proc. 2022-38 for tax year 2023
 // https://www.irs.gov/pub/irs-drop/rp-22-38.pdf
-const unmarriedFormulas: Piecewise[] = (() => {
-  const points: Point[][] = [
-    [
-      [0, 0],
-      [7840, 600],
-      [9800, 600],
-      [17640, 0]
-    ], // 0
-    [
-      [0, 0],
-      [11750, 3995],
-      [21560, 3995],
-      [46560, 0]
-    ], // 1
-    [
-      [0, 0],
-      [16510, 6604],
-      [21560, 6604],
-      [52918, 0]
-    ], // 2
-    [
-      [0, 0],
-      [16510, 7430],
-      [21560, 7430],
-      [56838, 0]
-    ] // 3 or more
-  ]
-  return points.map((ps: Point[]) => toPieceWise(ps))
-})()
+// Every array is indexed by number of qualifying children: 0, 1, 2, 3 or more.
+const eicMaximumCredit = [600, 3995, 6604, 7430]
+const eicEarnedIncomeAmount = [7840, 11750, 16510, 16510]
+const eicPhaseOutStart = [9800, 21560, 21560, 21560]
+const eicMfjPhaseOutStart = [16370, 28120, 28120, 28120]
 
-const marriedFormulas: Piecewise[] = (() => {
-  const points: Point[][] = [
-    [
-      [0, 0],
-      [7840, 600],
-      [16370, 600],
-      [24210, 0]
-    ], // 0
-    [
-      [0, 0],
-      [11750, 3995],
-      [28120, 3995],
-      [53120, 0]
-    ], // 1
-    [
-      [0, 0],
-      [16510, 6604],
-      [28120, 6604],
-      [59478, 0]
-    ], // 2
-    [
-      [0, 0],
-      [16510, 7430],
-      [28120, 7430],
-      [63398, 0]
-    ] // 3 or more
-  ]
-  return points.map((ps) => toPieceWise(ps))
-})()
+// Credit and phase-out percentages from IRC 32(b)(1), in basis points
+// (3400 = 34%).
+const eicCreditRateBp = [765, 3400, 4000, 4500]
+const eicPhaseOutRateBp = [765, 1598, 2106, 2106]
+
+// The credit is the credit percentage of income, up to the maximum credit,
+// reduced by the phase-out percentage of income above the phase-out start.
+// The 2023 EIC Table phases out from the unrounded maximum (credit percentage
+// times earned income amount).
+const eicFormulas = (phaseOutStart: number[]): Piecewise[] =>
+  eicMaximumCredit.map((maximumCredit, children) => [
+    {
+      lowerBound: 0,
+      f: (income: number): number =>
+        (eicCreditRateBp[children] * income) / 10000
+    },
+    {
+      lowerBound: eicEarnedIncomeAmount[children],
+      f: (): number => maximumCredit
+    },
+    {
+      lowerBound: phaseOutStart[children],
+      f: (income: number): number =>
+        (eicCreditRateBp[children] * eicEarnedIncomeAmount[children] -
+          eicPhaseOutRateBp[children] * (income - phaseOutStart[children])) /
+        10000
+    }
+  ])
+
+const unmarriedFormulas = eicFormulas(eicPhaseOutStart)
+const marriedFormulas = eicFormulas(eicMfjPhaseOutStart)
 
 interface EICDef {
   caps: { [k in FilingStatus]: number[] | undefined }

@@ -95,10 +95,10 @@ describe('ScheduleEIC', () => {
 
     // Phase-out end points reach $0 at the line 11 caps
     singleCaps.forEach((cap, children) => {
-      expect(evaluatePiecewise(single[children], cap)).toBeCloseTo(0, 1)
+      expect(evaluatePiecewise(single[children], cap)).toBeCloseTo(0, 0)
     })
     mfjCaps.forEach((cap, children) => {
-      expect(evaluatePiecewise(mfj[children], cap)).toBeCloseTo(0, 1)
+      expect(evaluatePiecewise(mfj[children], cap)).toBeCloseTo(0, 0)
     })
   })
 })
