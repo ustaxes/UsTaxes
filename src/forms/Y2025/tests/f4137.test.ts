@@ -51,7 +51,8 @@ const person = {
   dateOfBirth: new Date('1985-06-01')
 }
 
-const jointReturn = (
+const taxReturn = (
+  filingStatus: FilingStatus,
   w2s: IncomeW2[],
   otherEarnedIncome: OtherEarnedIncome,
   scheduleK1Form1065s: ScheduleK1Form1065[] = []
@@ -63,7 +64,7 @@ const jointReturn = (
       otherEarnedIncome,
       scheduleK1Form1065s,
       taxPayer: {
-        filingStatus: FilingStatus.MFJ,
+        filingStatus,
         primaryPerson: {
           ...person,
           firstName: 'Pat',
@@ -81,6 +82,13 @@ const jointReturn = (
     },
     []
   )
+
+const jointReturn = (
+  w2s: IncomeW2[],
+  otherEarnedIncome: OtherEarnedIncome,
+  scheduleK1Form1065s: ScheduleK1Form1065[] = []
+): F1040 =>
+  taxReturn(FilingStatus.MFJ, w2s, otherEarnedIncome, scheduleK1Form1065s)
 
 const { PRIMARY, SPOUSE } = PersonRole
 
@@ -105,6 +113,30 @@ describe('Form 4137 (2025)', () => {
       unreportedTipsPersonRole: SPOUSE
     })
     expect(f1040.f4137?.l10()).toBe(2000)
+  })
+
+  // The role can be left over from an earlier joint return.
+  it.each([FilingStatus.MFS, FilingStatus.S])(
+    "leaves the spouse's tips off a return that is not joint (%s)",
+    (filingStatus) => {
+      const f1040 = taxReturn(filingStatus, [w2(PRIMARY, 180000)], {
+        unreportedTips: 5000,
+        unreportedTipsPersonRole: SPOUSE
+      })
+      expect(f1040.f4137).toBeUndefined()
+      expect(f1040.l1c()).toBeUndefined()
+      expect(f1040.schedule2.l5()).toBeUndefined()
+    }
+  )
+
+  it("caps the primary's tips by their own wages on MFS", () => {
+    const f1040 = taxReturn(
+      FilingStatus.MFS,
+      [w2(PRIMARY, 174100), w2(SPOUSE, 176100)],
+      { unreportedTips: 5000 }
+    )
+    expect(f1040.f4137?.l10()).toBe(2000)
+    expect(f1040.l1c()).toBe(5000)
   })
 
   it("leaves the spouse's tips off the primary's Form 8919 line 8", () => {

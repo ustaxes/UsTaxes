@@ -20,12 +20,10 @@ export default class F4137 extends F1040Attachment {
   tag = 'f4137'
   sequenceIndex = 22
 
-  isNeeded = (): boolean =>
-    (this.f1040.info.otherEarnedIncome?.unreportedTips ?? 0) > 0
+  isNeeded = (): boolean => this.unreportedTips() > 0
 
   /** Total unreported tips subject to FICA (Form 4137 line 5 equivalent). */
-  unreportedTips = (): number =>
-    this.f1040.info.otherEarnedIncome?.unreportedTips ?? 0
+  unreportedTips = (): number => this.f1040.unreportedTips() ?? 0
 
   /**
    * Line 6: Unreported tip wages included in the Medicare wage base.
