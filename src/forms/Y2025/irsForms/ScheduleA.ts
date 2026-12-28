@@ -1,10 +1,12 @@
 import F1040Attachment from './F1040Attachment'
 import type { ItemizedDeductions } from 'ustaxes/core/data'
+import type { F1098 } from 'ustaxes/core/data'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 import { text, checkbox } from 'ustaxes/core/pdfFiller'
 import type F1040 from './F1040'
 import { saltCap } from '../data/federal'
+import { FilingStatus } from 'ustaxes/core/data'
 
 const blankItemizedDeductions = {
   medicalAndDental: 0,
@@ -19,6 +21,54 @@ const blankItemizedDeductions = {
   investmentInterest: 0,
   charityCashCheck: 0,
   charityOther: 0
+}
+
+export const mortgageInterestDebtScale = (
+  debtAfter2017: string | number,
+  debtBefore2018: string | number,
+  filingStatus: FilingStatus
+): number => {
+  const post2017Debt = Math.max(0, Number(debtAfter2017))
+  const pre2018Debt = Math.max(0, Number(debtBefore2018))
+  const totalDebt = post2017Debt + pre2018Debt
+  if (totalDebt === 0) return 1
+
+  const isMfs = filingStatus === FilingStatus.MFS
+  const post2017Limit = isMfs ? 375000 : 750000
+  const pre2018Limit = isMfs ? 500000 : 1000000
+  const qualifyingDebt =
+    Math.min(post2017Debt, post2017Limit) +
+    Math.min(pre2018Debt, pre2018Limit)
+
+  return Math.min(1, qualifyingDebt / totalDebt)
+}
+
+export const deductible1098Amount = (
+  f1098: F1098,
+  filingStatus: FilingStatus
+): number => {
+  const principal = Math.max(
+    0,
+    Number(f1098.outstandingMortgagePrincipal)
+  )
+  if (principal === 0) return Number(f1098.interest) + Number(f1098.points)
+
+  const originationDate =
+    f1098.originationDate instanceof Date
+      ? f1098.originationDate
+      : new Date(f1098.originationDate)
+  const post2017 = originationDate > new Date('2017-12-15T00:00:00')
+  const limit =
+    filingStatus === FilingStatus.MFS
+      ? post2017
+        ? 375000
+        : 500000
+      : post2017
+        ? 750000
+        : 1000000
+
+  const reportedAmount = Number(f1098.interest) + Number(f1098.points)
+  return reportedAmount * Math.min(1, limit / principal)
 }
 
 export default class ScheduleA extends F1040Attachment {
@@ -83,7 +133,16 @@ export default class ScheduleA extends F1040Attachment {
 
   // TODO
   l8AllMortgageLoan = (): boolean => false
-  l8a = (): number => Number(this.itemizedDeductions.interest8a)
+  l8a = (): number => {
+    const forms = this.f1040.info.f1098s ?? []
+    const formAmount = forms.reduce(
+      (total, f) =>
+        total +
+        deductible1098Amount(f, this.f1040.info.taxPayer.filingStatus),
+      0
+    )
+    return formAmount + Number(this.itemizedDeductions.interest8a)
+  }
 
   // TODO
   l8bUnreportedInterest = (): string | undefined => undefined

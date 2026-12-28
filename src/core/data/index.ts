@@ -521,6 +521,17 @@ export interface F1098e {
   interest: number
 }
 
+export interface F1098<D = Date> {
+  lenderName: string
+  interest: number
+  points: number
+  outstandingMortgagePrincipal: number
+  originationDate: D
+  mortgageInsurancePremiums: number
+}
+
+export type F1098DateString = F1098<string>
+
 export interface F3921 {
   name: string
   personRole: PersonRole.PRIMARY | PersonRole.SPOUSE
@@ -1125,6 +1136,7 @@ export interface Information<D = Date> {
   realEstate: Property[]
   estimatedTaxes: EstimatedTaxPayments[]
   f1098es: F1098e[]
+  f1098s?: F1098<D>[]
   f3921s: F3921[]
   scheduleK1Form1065s: ScheduleK1Form1065[]
   itemizedDeductions: ItemizedDeductions | undefined
@@ -1243,6 +1255,7 @@ export type EditEstimatedTaxesAction = ArrayItemEditAction<EstimatedTaxPayments>
 export type Edit1099Action = ArrayItemEditAction<Supported1099>
 export type EditPropertyAction = ArrayItemEditAction<Property>
 export type Edit1098eAction = ArrayItemEditAction<F1098e>
+export type Edit1098Action = ArrayItemEditAction<F1098>
 export type EditHSAAction = ArrayItemEditAction<HealthSavingsAccountDateString>
 export type EditIraAction = ArrayItemEditAction<Ira>
 export type EditAssetAction = ArrayItemEditAction<Asset<Date>>

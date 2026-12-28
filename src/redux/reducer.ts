@@ -18,6 +18,7 @@ export const blankState: Information = {
   taxPayer: { dependents: [] },
   questions: {},
   f1098es: [],
+  f1098s: [],
   f3921s: [],
   scheduleK1Form1065s: [],
   itemizedDeductions: undefined,
@@ -277,6 +278,28 @@ const formReducer = (
       return {
         ...newState,
         f1098es: new1098es
+      }
+    }
+    case ActionName.ADD_1098: {
+      return {
+        ...newState,
+        f1098s: [...(newState.f1098s ?? []), action.formData]
+      }
+    }
+    case ActionName.EDIT_1098: {
+      const new1098s = [...(newState.f1098s ?? [])]
+      new1098s.splice(action.formData.index, 1, action.formData.value)
+      return {
+        ...newState,
+        f1098s: new1098s
+      }
+    }
+    case ActionName.REMOVE_1098: {
+      const new1098s = [...(newState.f1098s ?? [])]
+      new1098s.splice(action.formData, 1)
+      return {
+        ...newState,
+        f1098s: new1098s
       }
     }
     case ActionName.ADD_F3921: {

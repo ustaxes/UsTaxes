@@ -26,6 +26,7 @@ const Urls = {
   },
   deductions: {
     f1098es: '/deductions/studentloaninterest',
+    f1098s: '/deductions/mortgageinterest',
     itemized: '/deductions/itemized'
   },
   credits: {

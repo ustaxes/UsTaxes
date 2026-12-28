@@ -8,6 +8,7 @@ import type {
   ContactInfo,
   Supported1099,
   F1098e,
+  F1098,
   SpouseDateString,
   Property,
   StateResidency,
@@ -33,6 +34,7 @@ import type {
   EditW2Action,
   EditEstimatedTaxesAction,
   Edit1098eAction,
+  Edit1098Action,
   EditHSAAction,
   EditIraAction,
   EditAssetAction,
@@ -71,6 +73,9 @@ export enum ActionName {
   ADD_1098e = 'ADD_1098e',
   EDIT_1098e = 'EDIT_1098e',
   REMOVE_1098e = 'REMOVE_1098e',
+  ADD_1098 = 'ADD_1098',
+  EDIT_1098 = 'EDIT_1098',
+  REMOVE_1098 = 'REMOVE_1098',
   SET_ITEMIZED_DEDUCTIONS = 'SET_ITEMIZED_DEDUCTIONS',
   ADD_HSA = 'ADD_HSA',
   EDIT_HSA = 'EDIT_HSA',
@@ -147,6 +152,9 @@ type AnswerQuestion = Save<typeof ActionName.ANSWER_QUESTION, Responses>
 type Add1098e = Save<typeof ActionName.ADD_1098e, F1098e>
 type Edit1098e = Save<typeof ActionName.EDIT_1098e, Edit1098eAction>
 type Remove1098e = Save<typeof ActionName.REMOVE_1098e, number>
+type Add1098 = Save<typeof ActionName.ADD_1098, F1098>
+type Edit1098 = Save<typeof ActionName.EDIT_1098, Edit1098Action>
+type Remove1098 = Save<typeof ActionName.REMOVE_1098, number>
 type SetItemizedDeductions = Save<
   typeof ActionName.SET_ITEMIZED_DEDUCTIONS,
   ItemizedDeductions
@@ -207,6 +215,9 @@ export type Actions =
   | Add1098e
   | Edit1098e
   | Remove1098e
+  | Add1098
+  | Edit1098
+  | Remove1098
   | SetItemizedDeductions
   | AddHSA
   | EditHSA
@@ -430,6 +441,19 @@ export const edit1098e: ActionCreator<Edit1098eAction> = makeActionCreator(
 
 export const remove1098e: ActionCreator<number> = makeActionCreator(
   ActionName.REMOVE_1098e,
+  indexValidator
+)
+
+export const add1098: ActionCreator<F1098> = makeActionCreator(
+  ActionName.ADD_1098
+)
+
+export const edit1098: ActionCreator<Edit1098Action> = makeActionCreator(
+  ActionName.EDIT_1098
+)
+
+export const remove1098: ActionCreator<number> = makeActionCreator(
+  ActionName.REMOVE_1098,
   indexValidator
 )
 
