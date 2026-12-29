@@ -23,17 +23,23 @@ export default class ScheduleB extends F1040Attachment {
     this.index = index
   }
 
+  /**
+   * Extra pages that list the payers that do not fit on the first page.
+   * Each page holds 14 interest payers and 15 dividend payers, so a page is
+   * added only when a list overflows: 14 interest payers fit on one page,
+   * 15 need two.
+   */
   copies = (): ScheduleB[] => {
     if (this.index === 0) {
       const numInterestPayers = this.l1Fields().length
       const numDivPayers = this.l5Fields().length
 
-      const extraCopiesNeeded = Math.floor(
-        Math.max(
-          numInterestPayers / this.interestPayersLimit,
-          numDivPayers / this.dividendPayersLimit
-        )
+      const pagesNeeded = Math.max(
+        1,
+        Math.ceil(numInterestPayers / this.interestPayersLimit),
+        Math.ceil(numDivPayers / this.dividendPayersLimit)
       )
+      const extraCopiesNeeded = pagesNeeded - 1
 
       return Array.from(Array(extraCopiesNeeded)).map(
         (_, i) => new ScheduleB(this.f1040, i + 1)
@@ -73,7 +79,11 @@ export default class ScheduleB extends F1040Attachment {
       .concat(Array(rightPad).fill(undefined))
   }
 
-  l2 = (): number => sumFields(this.f1040.f1099Ints().map((f) => f.form.income))
+  /**
+   * Total of every interest payer on line 1, including any listed on extra
+   * pages: 1099-INT interest and partnership K-1 box 5 interest.
+   */
+  l2 = (): number => sumFields(this.l1Fields().map(({ amount }) => amount))
 
   // TODO: Interest from tax exempt savings bonds
   l3 = (): number | undefined => undefined
@@ -81,10 +91,10 @@ export default class ScheduleB extends F1040Attachment {
   l4 = (): number => this.l2() - (this.l3() ?? 0)
 
   /**
-   * Total interest on all schedule Bs.
+   * Taxable interest for Form 1040 line 2b. Line 4 already covers every
+   * payer, so extra pages add nothing.
    */
-  to1040l2b = (): number =>
-    [this, ...this.copies()].reduce((acc, f) => acc + f.l4(), 0)
+  to1040l2b = (): number => this.l4()
 
   l5Fields = (): PayerAmount[] =>
     this.f1040.f1099Divs().map((v) => ({
@@ -104,13 +114,25 @@ export default class ScheduleB extends F1040Attachment {
       .concat(Array(rightPad).fill(undefined))
   }
 
+  /**
+   * Total of every dividend payer on line 5, including any listed on extra
+   * pages.
+   */
   l6 = (): number => sumFields(this.l5Fields().map(({ amount }) => amount))
 
   /**
-   * Total dividends on all schedule Bs.
+   * Ordinary dividends for Form 1040 line 3b. Line 6 already covers every
+   * payer, so extra pages add nothing.
    */
-  to1040l3b = (): number =>
-    [this, ...this.copies()].reduce((acc, f) => acc + f.l6(), 0)
+  to1040l3b = (): number => this.l6()
+
+  /**
+   * IRS instructions: list extra payers on attached pages in the same format
+   * as lines 1 and 5, but show the totals only on Schedule B itself. Extra
+   * pages leave lines 2, 3, 4 and 6 blank so nobody adds them twice.
+   */
+  printedTotal = (value: number | undefined): number | undefined =>
+    this.index === 0 ? value : undefined
 
   foreignAccount = (): boolean =>
     this.f1040.info.questions.FOREIGN_ACCOUNT_EXISTS ?? false
@@ -135,11 +157,11 @@ export default class ScheduleB extends F1040Attachment {
     this.f1040.namesString(),
     this.f1040.info.taxPayer.primaryPerson.ssid,
     ...this.l1(),
-    this.l2(),
-    this.l3(),
-    this.l4(),
+    this.printedTotal(this.l2()),
+    this.printedTotal(this.l3()),
+    this.printedTotal(this.l4()),
     ...this.l5(),
-    this.l6(),
+    this.printedTotal(this.l6()),
     ...this.l7a(),
     ...this.l7a2(),
     this.l7b(),
@@ -191,9 +213,9 @@ export default class ScheduleB extends F1040Attachment {
       text('topmostSubform[0].Page1[0].f1_29[0]', l1[26]),
       text('topmostSubform[0].Page1[0].f1_30[0]', l1[27]),
       // Lines 2–4
-      text('topmostSubform[0].Page1[0].f1_31[0]', this.l2()),
-      text('topmostSubform[0].Page1[0].f1_32[0]', this.l3()),
-      text('topmostSubform[0].Page1[0].f1_33[0]', this.l4()),
+      text('topmostSubform[0].Page1[0].f1_31[0]', this.printedTotal(this.l2())),
+      text('topmostSubform[0].Page1[0].f1_32[0]', this.printedTotal(this.l3())),
+      text('topmostSubform[0].Page1[0].f1_33[0]', this.printedTotal(this.l4())),
       // l5() — dividend payer rows
       text('topmostSubform[0].Page1[0].ReadOrderControl[0].f1_34[0]', l5[0]),
       text('topmostSubform[0].Page1[0].f1_35[0]', l5[1]),
@@ -226,7 +248,7 @@ export default class ScheduleB extends F1040Attachment {
       text('topmostSubform[0].Page1[0].f1_62[0]', l5[28]),
       text('topmostSubform[0].Page1[0].f1_63[0]', l5[29]),
       // Line 6
-      text('topmostSubform[0].Page1[0].f1_64[0]', this.l6()),
+      text('topmostSubform[0].Page1[0].f1_64[0]', this.printedTotal(this.l6())),
       // Line 7a — foreign account Yes / No checkboxes
       checkbox(
         'topmostSubform[0].Page1[0].TagcorrectingSubform[0].c1_1[0]',
