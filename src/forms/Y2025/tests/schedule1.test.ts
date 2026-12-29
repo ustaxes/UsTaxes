@@ -31,7 +31,6 @@ const makeReturn = (
         },
         spouse: includesSpouse
           ? {
-              address: { address: '1 Main St', city: 'city', state: 'AL' },
               firstName: 'Sam',
               lastName: 'Payer',
               ssid: '222222222',
