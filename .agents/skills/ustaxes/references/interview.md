@@ -1,35 +1,35 @@
 # UsTaxes interview guide
 
-Use the visible labels for the active year. Check the [start page](https://ustaxes.org/start) and [2025 coverage tracker](https://github.com/ustaxes/UsTaxes/issues/2705) if the interface and repository disagree.
+## Check coverage for the requested year
 
-## Coverage checks
+Check **Select Tax Year** in the current [interview](https://ustaxes.org/start) and confirm the year under **Editing Information for**. If working from source alone, start with [YearDropDown.tsx](../../../../src/components/YearDropDown.tsx) and the `TaxYears` it uses. A selectable year alone cannot establish form support. Use [upstream tracker #2705](https://github.com/ustaxes/UsTaxes/issues/2705) to find questions to investigate. Check its year and scope before applying any finding.
 
-- The year picker also lists 2019, outside the advertised 2020–2025 range. Treat 2019 output as unverified.
-- The observed state output is partial Illinois for 2020–2022 only. No state PDFs for 2023–2025 or part-year or multistate returns. A skipped PDF says nothing about filing obligations.
-- In 2025, Schedule 1-A may appear without interview fields for tips, overtime or car loan interest. Forms 2441, 8863 and 8962 have calculation code but lack interview fields and PDF attachments in the observed release. Check for missing forms even when the summary shows no error.
-- The observed 2025 **Form Type** list lacks 1099-NEC. Do not route it to another 1099 type. A listed Schedule SE does not establish support for a sole proprietor's Schedule C. Check the actual income interview and required attachments.
+For each requested item, record the evidence for each check independently.
+
+1. **Interview.** Trace the menu route in [src/components](../../../../src/components) to the editor. Follow the conditions for the selected year, owner and document type. Match the printed box number and wording to a visible field. Check that the saved row retains the entry when edits are authorized.
+2. **Calculation and summary.** Follow the saved field through [YearForms.ts](../../../../src/forms/YearForms.ts) into `src/forms/Y<year>` for the selected year. Trace the affected line through the calculation and [summary](../../../../src/components/Summary.tsx). Reconcile the displayed result in **Review and Print**. If a calculated value has no visible summary line, say so.
+3. **Generated PDF.** Check the year's attachment conditions and [export path](../../../../src/components/CreatePDF.tsx). With permission, inspect the actual PDF generated after the latest save. Verify the year, affected lines and each expected attachment. Repeat separately for any requested state return.
+
+Report confirmed gaps for the specific year and case. If a step is inaccessible, evidence conflicts or the running app differs from the checkout, describe what you checked and mark the affected result **unverified**. A missing state PDF says nothing about filing obligations.
 
 ## Enter each document once
 
-| Source             | Interview path and checks                                                                                                                                                                                                                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| W-2                | **Wages (W2) → Add** opens Job Information. Match employer, EIN and **Employee**. Enter boxes 1–6 separately. Use **Box 12 Information → Edit** for supported codes and verify each code and amount. Check boxes 15–17 separately. Flag additional state rows or missing boxes the screen cannot represent. |
-| 1099-INT / DIV     | **Income (1099) → Add → Form Type**. Check payer and **Recipient**. INT exposes boxes 1 and 8. DIV exposes 1a, 1b, 2a and 12. Copy each printed value directly. Flag other populated boxes without a matching input.                                                                                        |
-| SSA-1099           | Choose **1099-SSA** in the interface. Match net benefits in box 5 and voluntary federal withholding in box 6.                                                                                                                                                                                               |
-| 1099-R             | For normal employer-plan distributions, check boxes 1, 2a and 4 and plan type in **Income (1099)**. For IRA distributions, use **Individual Retirement Arrangements (IRA) → Distributions (Form 1099-R)** once. Keep 5498 contributions separate. Verify support for the actual distribution type.          |
-| 1099-B / DA        | **Income (1099)** has separate long- and short-term covered sections with identically named proceeds and cost basis fields. Scope each input to its heading. The observed 2025 DA path feeds Schedule D totals only. Check any need for individual Form 8949 entries separately.                            |
-| Investment lots    | **Other investments** supports individual assets and transaction CSVs. Reconcile lots against any covered totals already entered. Avoid counting the same sale twice.                                                                                                                                       |
-| Other sources      | Use **Rental income**, **Stock options** (3921), **Partnership Income** (1065 K-1), **Student Loan Interest** (1098-E), **Itemized Deductions**, **Health Savings Account (HSA)** or **Individual Retirement Arrangements (IRA)** as applicable. Check owner, dates and supported fields.                   |
-| Estimated payments | Record documented payments in **Estimated Taxes**. Keep payroll and 1099 withholding with their source documents.                                                                                                                                                                                           |
-
-The [IRA editor source](https://github.com/ustaxes/UsTaxes/blob/master/src/components/savingsAccounts/IRA.tsx) labels federal withholding “4a” while the [2025 IRS Form 1099-R](https://www.irs.gov/pub/irs-prior/f1099r--2025.pdf) labels it box 4. Verify the live field by wording and reconcile withholding on the draft. If ambiguous, flag it for review.
+Check the year, owner and payer against saved rows before adding a document. Match repeated field labels by their section headings. If a populated box lacks a clear match, flag it and leave it unresolved. Never force it into a similar field or document type. After saving, reopen the row to verify it before continuing or retrying.
 
 ## Investment CSV
 
-1. In **Other investments → Load CSV File**, work from a copy. Check that the file contains buy and sell transactions with unit prices. A sale summary with total proceeds alone cannot supply this history.
+1. Compare the proposed import with existing lots, manual entries and reported sale totals. Resolve overlaps first so each sale counts once. In **Other investments → Load CSV File**, work from a copy. Check that the file contains buy and sell transactions with unit prices. A sale summary with total proceeds alone cannot supply this history.
 2. Skip header rows and map each required column once. Map asset name, transaction date, buy or sell, price per unit and quantity. Fees/commissions are optional. Check dates and numeric parsing, especially currency symbols and thousands separators.
 3. Use **Build Portfolio** for the preview. Reconcile dates, units, basis, proceeds and fees. A sale exceeding holdings may indicate missing opening purchases or an unsupported short sale. Resolve it from records without fabricating purchases.
 4. **Add Sales and Assets** commits the preview to the shared asset list. Only do this for an authorized import. Verify the list before any retry and check the active year's gains on review.
+
+## Count records locally
+
+1. Confirm a single four-digit year and permission to inspect the specific export. If either is unclear, ask before opening it. Use a local, offline JSON parser that opens the file read-only and keeps its contents in memory. Never use **Load**, upload the file, paste it into chat or send its contents to an external tool. If local processing with controlled output is unavailable, stop and offer a walkthrough.
+2. Check the [export serializer](../../../../src/redux/fs/index.ts), [YearsTaxesState](../../../../src/redux/data.ts) and [Information](../../../../src/core/data/index.ts) for the exporting version. Reject malformed JSON, duplicate keys and ambiguous or incompatible structures with a generic error. Suppress raw parser errors, file paths and debug output.
+3. Look up exactly the requested top-level `Y<year>` object. If absent, report “year missing” and stop. Never fall back to `activeYear` or another year. Exclude top-level `assets` from year counts because they span years.
+4. Derive the requested record collections and their labels from the schema. For each, verify the array and its row structure before counting its length. Count each row once, regardless of subtype. Avoid recursive totals that also count nested details. Only a present, valid empty array counts as zero. Mark absent optional collections as unavailable and stop on unexpected shapes.
+5. Return only the requested year, schema-derived labels, counts and any generic status. Never print, log or transmit raw values, amounts, identifiers or arbitrary keys from the file. Counts cannot establish completeness, accuracy or restore compatibility.
 
 ## When the interview stalls
 

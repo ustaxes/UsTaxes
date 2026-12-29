@@ -58,12 +58,6 @@ This project is built by a growing community. If you notice an error in the outp
 
 The project is available strictly via client side. Data is persisted to the site's localstorage so _no personal information ever leaves the user's computer._ For those who want extra security, the codebase can also be built as a [desktop application](#desktop-application).
 
-### Optional AI assistance
-
-The [UsTaxes agent skill](.agents/skills/ustaxes/SKILL.md) helps an assistant navigate the browser interview and check which forms appear in the PDF. In Codex, open this repository and try `Use $ustaxes to check which boxes I can enter from a 2025 1099-INT.`
-
-An assistant with browser or file access may send visible data to its provider. Use form names and box numbers for coverage questions. Keep real returns, backups and personal identifiers out of chat.
-
 ## Contributing
 
 Thank you for taking the time to contribute; let's make tax filing free for everyone! 🎉
@@ -134,6 +128,12 @@ To build executables, run `npm run desktop-release`.
 ## Getting help
 
 Please reach out to us on our [discord][discord-url] if you run into any problems, or [file an issue][github-issues]. Thank you for your support!
+
+### Optional AI assistance
+
+The [UsTaxes agent skill](.agents/skills/ustaxes/SKILL.md) guides assistants through the browser interview. To try it without sharing a return, open this repository in an assistant that supports agent skills and ask `Use the ustaxes skill to show me how to check which boxes I can enter for a W-2 in the selected year. Use only the source code.`
+
+External assistants and tools may send browser or file contents to their providers. Check what they can access before granting permission. Keep returns, backups and personal identifiers out of chat.
 
 [netlify-badge]: https://api.netlify.com/api/v1/badges/41efe456-a85d-4fed-9fcf-55fe4d5aa7fa/deploy-status
 [netlify-url]: https://app.netlify.com/sites/peaceful-joliot-d51349/deploys
