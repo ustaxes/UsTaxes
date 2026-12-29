@@ -4,7 +4,7 @@ import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import { sumFields } from 'ustaxes/core/irsForms/util'
 import type F1040 from './F1040'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox, parenthesized } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 import { educatorExpenseLimit } from '../data/federal'
 
 export default class Schedule1 extends F1040Attachment {
@@ -301,10 +301,10 @@ export default class Schedule1 extends F1040Attachment {
     this.l7Box(),
     this.l7RepaidAmount(),
     this.l7(),
-    this.l8a(),
+    unsigned(this.l8a()),
     this.l8b(),
     this.l8c(),
-    this.l8d(),
+    unsigned(this.l8d()),
     this.l8e(),
     this.l8f(),
     this.l8g(),
@@ -319,7 +319,7 @@ export default class Schedule1 extends F1040Attachment {
     this.l8p(),
     this.l8q(),
     this.l8r(),
-    this.l8s(),
+    unsigned(this.l8s()),
     this.l8t(),
     this.l8u(),
     this.l8v(),

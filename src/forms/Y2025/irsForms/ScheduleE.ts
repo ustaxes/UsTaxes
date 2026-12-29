@@ -10,7 +10,7 @@ import _ from 'lodash'
 import F1040Attachment from './F1040Attachment'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox, parenthesized } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 
 type Cell = number | undefined
 export type MatrixRow = [Cell, Cell, Cell]
@@ -288,7 +288,7 @@ export default class ScheduleE extends F1040Attachment {
       ...this.l19().flat(),
       ...this.l20(),
       ...this.l21(),
-      ...this.l22(),
+      ...this.l22().map(unsigned),
       this.l23a(),
       this.l23b(),
       this.l23c(),
@@ -313,7 +313,7 @@ export default class ScheduleE extends F1040Attachment {
       this.l29bj(),
       undefined, // grey
       this.l30(),
-      this.l31(),
+      unsigned(this.l31()),
       this.l32(), // l32
       ...Array<undefined>(2 * 6).fill(undefined), // l33 ; The grid is not exactly that, but it is 12 boxes across two tables... so yeah.
       undefined,

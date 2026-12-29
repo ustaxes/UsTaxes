@@ -3,7 +3,7 @@ import type { F1099IntData, F1099DivData } from 'ustaxes/core/data'
 import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, parenthesized } from 'ustaxes/core/pdfFiller'
+import { text, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 import federalBrackets, { amt } from '../data/federal'
 
 type Part3 = Partial<{
@@ -472,11 +472,11 @@ export default class F6251 extends F1040Attachment {
       this.l1a(),
       this.l1b(),
       this.l2a(),
-      this.l2b(),
+      unsigned(this.l2b()),
       this.l2c(),
       this.l2d(),
       this.l2e(),
-      this.l2f(),
+      unsigned(this.l2f()),
       this.l2g(),
       this.l2h(),
       this.l2i(),
@@ -489,7 +489,7 @@ export default class F6251 extends F1040Attachment {
       this.l2p(),
       this.l2q(),
       this.l2r(),
-      this.l2s(),
+      unsigned(this.l2s()),
       this.l2t(),
       this.l3(),
       this.l4(),

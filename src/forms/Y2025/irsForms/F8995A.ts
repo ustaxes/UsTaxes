@@ -5,7 +5,7 @@ import type { ScheduleK1Form1065 } from 'ustaxes/core/data'
 import { FilingStatus } from 'ustaxes/core/data'
 import { sumFields } from 'ustaxes/core/irsForms/util'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox, parenthesized } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 
 function ifNumber(
   num: number | undefined,
@@ -296,7 +296,7 @@ export default class F8995A extends F8995 {
     this.l26c(),
     this.firstCopy(this.l27()),
     this.firstCopy(this.l28()),
-    this.firstCopy(this.l29()),
+    unsigned(this.firstCopy(this.l29())),
     this.firstCopy(this.l30()),
     this.firstCopy(this.l31()),
     this.firstCopy(this.l32()),
@@ -307,7 +307,7 @@ export default class F8995A extends F8995 {
     this.firstCopy(this.l37()),
     this.firstCopy(this.l38()),
     this.firstCopy(this.l39()),
-    this.firstCopy(this.l40())
+    unsigned(this.firstCopy(this.l40()))
   ]
 
   // Generated from Y2025 PDF schema + fields() via scripts/migrateToNativeInstructions.ts

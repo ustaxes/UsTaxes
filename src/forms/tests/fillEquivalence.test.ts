@@ -191,6 +191,24 @@ describe('PDF fill via fillPDFByName (derive bridge)', () => {
     expect(f6251.isNeeded()).toBe(true)
     await compareForms([f6251])
 
+    // A net capital loss makes Schedule D lines 6, 14 and 21 negative; random
+    // returns don't reliably produce one.
+    const capitalLoss = new F1040(baseInformation, [
+      {
+        name: 'Stock',
+        positionType: 'Security',
+        openDate: new Date(2024, 0, 2),
+        closeDate: new Date(2025, 5, 2),
+        openPrice: 5000,
+        openFee: 0,
+        closePrice: 1000,
+        closeFee: 0,
+        quantity: 1
+      }
+    ])
+    expect(capitalLoss.scheduleD.l21()).toBe(-3000)
+    await compareForms([capitalLoss.scheduleD])
+
     // numRuns is capped at 10: each iteration loads a PDF for every form, so
     // the default 100 runs would exceed the Jest timeout.
     await testKit.with1040Assert(compareForms, {
