@@ -1,4 +1,4 @@
-import type { IncomeW2, Ira } from 'ustaxes/core/data'
+import type { IncomeW2, Ira, OtherIncome } from 'ustaxes/core/data'
 import { FilingStatus, IraPlanType, PersonRole } from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import F1040 from '../irsForms/F1040'
@@ -56,11 +56,13 @@ const makeReturn = (
   filingStatus: FilingStatus,
   wages: number,
   iras: Ira[],
-  primary: Partial<typeof person> = {}
+  primary: Partial<typeof person> = {},
+  otherIncome: OtherIncome = {}
 ): F1040 =>
   new F1040(
     {
       ...blankState,
+      otherIncome,
       w2s: [w2(wages)],
       individualRetirementArrangements: iras,
       taxPayer: {
@@ -90,15 +92,32 @@ const makeReturn = (
 describe('Form 8880 (2025)', () => {
   it('limits the credit to tax liability (line 11)', () => {
     // Single, $20,000 AGI: 50% rate, so line 10 = $1,000. Tax on $4,250 of
-    // taxable income (Tax Table row midpoint $4,275) is $427.50.
+    // taxable income (Tax Table row midpoint $4,275, rounded) is $428.
     const f1040 = makeReturn(FilingStatus.S, 20000, [
       roth(PersonRole.PRIMARY, 2000)
     ])
     const f8880 = f1040.f8880
     expect(f8880?.l10()).toBe(1000)
-    expect(f8880?.l11()).toBeCloseTo(427.5, 6)
-    expect(f8880?.credit()).toBeCloseTo(427.5, 6)
-    expect(f1040.schedule3.l4()).toBeCloseTo(427.5, 6)
+    expect(f8880?.l11()).toBe(428)
+    expect(f8880?.credit()).toBe(428)
+    expect(f1040.schedule3.l4()).toBe(428)
+  })
+
+  it('subtracts the Schedule R credit once in the credit limit', () => {
+    // Same return as above, plus a $100 credit for the elderly or disabled on
+    // Schedule 3 line 6d. Worksheet line 2 is $100, so line 11 is $328.
+    const f1040 = makeReturn(
+      FilingStatus.S,
+      20000,
+      [roth(PersonRole.PRIMARY, 2000)],
+      {},
+      { elderlyOrDisabledCredit: 100 }
+    )
+    const f8880 = f1040.f8880
+    expect(f1040.schedule3.l6d()).toBe(100)
+    expect(f8880?.creditLimitWorksheetL2()).toBe(100)
+    expect(f8880?.l11()).toBe(328)
+    expect(f8880?.credit()).toBe(328)
   })
 
   it("includes both spouses' distributions in both columns on a joint return", () => {
@@ -127,7 +146,7 @@ describe('Form 8880 (2025)', () => {
     ]).f8880
     expect(f8880?.l4(PersonRole.PRIMARY)).toBe(0)
     expect(f8880?.l4(PersonRole.SPOUSE)).toBe(0)
-    expect(f8880?.credit()).toBeCloseTo(852.5, 6)
+    expect(f8880?.credit()).toBe(853)
   })
 
   it('subtracts only the excluded portion of a distribution', () => {
@@ -141,7 +160,7 @@ describe('Form 8880 (2025)', () => {
     expect(f8880?.l4(PersonRole.PRIMARY)).toBe(1000)
     expect(f8880?.l4(PersonRole.SPOUSE)).toBe(1000)
     expect(f8880?.l10()).toBe(1000)
-    expect(f8880?.credit()).toBeCloseTo(852.5, 6)
+    expect(f8880?.credit()).toBe(853)
   })
 
   it('does not net an unrelated incoming rollover against a distribution', () => {

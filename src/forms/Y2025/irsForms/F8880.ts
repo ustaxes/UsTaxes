@@ -160,19 +160,11 @@ export default class F8880 extends F1040Attachment {
 
   /**
    * Credit Limit Worksheet, line 2: Schedule 3 lines 1 through 3, 6d and 6l.
-   * The credit for the elderly or disabled (Schedule R, line 6d on the form)
-   * is carried on Schedule 3 l6b in this codebase, so it's added explicitly.
+   * Line 6d includes the credit for the elderly or disabled (Schedule R).
    */
   creditLimitWorksheetL2 = (): number => {
     const s3 = this.f1040.schedule3
-    return sumFields([
-      s3.l1(),
-      s3.l2(),
-      s3.l3(),
-      s3.l6d(),
-      s3.l6l(),
-      this.f1040.scheduleR?.l22()
-    ])
+    return sumFields([s3.l1(), s3.l2(), s3.l3(), s3.l6d(), s3.l6l()])
   }
 
   // Line 11: Credit Limit Worksheet line 3 (Form 1040 line 18 less line 2).
