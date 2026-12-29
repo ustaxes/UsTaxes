@@ -9,31 +9,32 @@ import { IraPlanType, PersonRole } from 'ustaxes/core/data'
 import { blankYearTaxesState } from 'ustaxes/redux'
 import { FakePagerProvider } from '../common/FakePager'
 
-it('stores the source IRA exclusion and rejects amounts above the gross distribution', async () => {
-  const ira: Ira = {
-    payer: 'Example custodian',
-    personRole: PersonRole.PRIMARY,
-    planType: IraPlanType.IRA,
-    grossDistribution: 2000,
-    taxableAmount: 0,
-    taxableAmountNotDetermined: false,
-    totalDistribution: false,
-    federalIncomeTaxWithheld: 0,
-    contributions: 0,
-    rolloverContributions: 0,
-    rothIraConversion: 0,
-    recharacterizedContributions: 0,
-    requiredMinimumDistributions: 0,
-    lateContributions: 0,
-    repayments: 0
-  }
+const ira: Ira = {
+  payer: 'Example custodian',
+  personRole: PersonRole.PRIMARY,
+  planType: IraPlanType.IRA,
+  grossDistribution: 2000,
+  taxableAmount: 0,
+  taxableAmountNotDetermined: false,
+  totalDistribution: false,
+  federalIncomeTaxWithheld: 0,
+  contributions: 0,
+  rolloverContributions: 0,
+  rothIraConversion: 0,
+  recharacterizedContributions: 0,
+  requiredMinimumDistributions: 0,
+  lateContributions: 0,
+  repayments: 0
+}
+
+const renderEditor = (year: 'Y2024' | 'Y2025', stored: Ira = ira) => {
   const info = blankState
   const store = createWholeStoreUnpersisted({
     ...blankYearTaxesState,
-    activeYear: 'Y2025',
-    Y2025: {
+    activeYear: year,
+    [year]: {
       ...info,
-      individualRetirementArrangements: [ira],
+      individualRetirementArrangements: [stored],
       taxPayer: {
         ...info.taxPayer,
         primaryPerson: {
@@ -57,7 +58,14 @@ it('stores the source IRA exclusion and rejects amounts above the gross distribu
     </Provider>
   )
   userEvent.click(screen.getByRole('button', { name: 'edit' }))
-  const amount = screen.getByLabelText(/Amount excluded from the Saver/)
+  return store
+}
+
+const label = /not counted against the Saver/
+
+it('stores the source IRA exclusion and rejects amounts above the gross distribution', async () => {
+  const store = renderEditor('Y2025')
+  const amount = screen.getByLabelText(label)
   userEvent.type(amount, '2001')
   userEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(
@@ -73,4 +81,27 @@ it('stores the source IRA exclusion and rejects amounts above the gross distribu
       saversCreditExcludedDistribution: 2000
     })
   })
+})
+
+it('loads a saved exclusion and stores undefined when it is cleared', async () => {
+  const store = renderEditor('Y2025', {
+    ...ira,
+    saversCreditExcludedDistribution: 1500
+  })
+  const amount = screen.getByLabelText(label)
+  expect(amount).toHaveValue('1,500')
+
+  userEvent.clear(amount)
+  userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => {
+    expect(store.getState().Y2025.individualRetirementArrangements[0]).toEqual({
+      ...ira,
+      saversCreditExcludedDistribution: undefined
+    })
+  })
+})
+
+it('hides the exclusion field outside 2025', () => {
+  renderEditor('Y2024')
+  expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
 })

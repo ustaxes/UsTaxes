@@ -368,7 +368,8 @@ export interface Ira {
   personRole: PersonRole.PRIMARY | PersonRole.SPOUSE
   // fields about distributions from form 1099-R
   grossDistribution: number // 1099-R box 1
-  /** Portion of this distribution excluded from Form 8880 line 4. */
+  /** User-entered, not on the 1099-R: part of grossDistribution not counted
+   * on Form 8880 line 4 (e.g. a tax-free rollover). */
   saversCreditExcludedDistribution?: number
   taxableAmount: number // 1099-R box 2a
   taxableAmountNotDetermined: boolean // 1099-R box 2b

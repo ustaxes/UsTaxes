@@ -280,7 +280,7 @@ export default function IRA(): ReactElement {
           <Grid item xs={12}>
             <LabeledInput<IraUserInput>
               name="saversCreditExcludedDistribution"
-              label="Amount excluded from the Saver’s Credit calculation"
+              label="Part of this distribution not counted against the Saver’s Credit"
               required={false}
               useGrid={false}
               patternConfig={Patterns.currency}
@@ -292,9 +292,12 @@ export default function IRA(): ReactElement {
               }}
             />
             <p>
-              For Form 8880 line 4, enter only the part of this distribution
-              that qualifies for an exclusion, such as a tax-free rollover. Do
-              not copy unrelated rollover contributions from Form 5498.
+              Most retirement distributions reduce the Saver’s Credit. Enter the
+              part of the box 1 amount that doesn’t, for example money rolled
+              over or transferred to another retirement account, converted to a
+              Roth IRA, or excess contributions returned to you. Enter it on the
+              account that paid out the money, not the account that received it
+              (don’t copy Form 5498 box 2 here). Leave blank if none applies.
             </p>
           </Grid>
         )}

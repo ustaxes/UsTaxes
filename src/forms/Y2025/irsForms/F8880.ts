@@ -33,9 +33,12 @@ type Role = PersonRole.PRIMARY | PersonRole.SPOUSE
  * Form 8880 — Credit for Qualified Retirement Savings Contributions
  * (Saver's Credit).
  *
- * Limitations of the data model:
- * - Line 4 uses only current-year IRA distributions; distributions from the
- *   two prior years and through the filing due date aren't tracked.
+ * Known gaps:
+ * - Line 1 omits ABLE account contributions, which aren't tracked.
+ * - Line 4 counts only current-year IRA distributions. Employer-plan
+ *   distributions (Form 1099-R in the Income (1099) section) aren't included
+ *   yet, and distributions from the two prior years or after year-end
+ *   through the filing due date aren't tracked.
  * - There's no full-time student flag for the filer or spouse, so the
  *   student test isn't applied.
  */
@@ -94,7 +97,8 @@ export default class F8880 extends F1040Attachment {
   private column = (role: Role): number | undefined =>
     role === PersonRole.SPOUSE && !this.hasSpouseColumn() ? undefined : 0
 
-  // Line 1: IRA (and ABLE) contributions.
+  // Line 1: Traditional and Roth IRA contributions (ABLE contributions
+  // aren't tracked).
   l1 = (role: Role): number | undefined =>
     this.column(role) === undefined ? undefined : this.iraContribsForRole(role)
 
@@ -141,7 +145,7 @@ export default class F8880 extends F1040Attachment {
     sumFields([this.l6(PersonRole.PRIMARY), this.l6(PersonRole.SPOUSE)])
 
   // Line 8: Form 1040 line 11a.
-  l8 = (): number => this.f1040.l11b()
+  l8 = (): number => this.f1040.l11a()
 
   // Line 9: Decimal amount from the table.
   creditRate = (): number => {
@@ -199,8 +203,9 @@ export default class F8880 extends F1040Attachment {
       this.l6(S),
       this.l7(),
       this.l8(),
-      // Line 9: credit rate as a percentage (50, 20 or 10).
-      this.creditRate() * 100,
+      // Line 9: the form prints "x 0." before a one-character field, so
+      // enter the tenths digit (5, 2 or 1).
+      Math.round(this.creditRate() * 10),
       this.l10(),
       this.l11(),
       this.l12(),
