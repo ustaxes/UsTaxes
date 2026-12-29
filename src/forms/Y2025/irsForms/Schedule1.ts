@@ -34,10 +34,10 @@ export default class Schedule1 extends F1040Attachment {
       .f1099Gs()
       .some(
         (form) =>
-          form.form.unemploymentCompensation > 0 ||
+          (form.form.unemploymentCompensation ?? 0) > 0 ||
           (form.form.taxableStateOrLocalIncomeTaxRefund ?? 0) > 0 ||
           (form.form.rtaaPayments ?? 0) > 0 ||
-          form.form.taxableGrantAmount > 0
+          (form.form.taxableGrantAmount ?? 0) > 0
       ) ||
     (this.f1040.info.otherIncome?.prizesAndAwards ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.juryDutyFees ?? 0) > 0 ||
@@ -123,7 +123,7 @@ export default class Schedule1 extends F1040Attachment {
       .reduce((sum, f) => sum + (f.form.rtaaPayments ?? 0), 0)
     const taxableGrants = this.f1040
       .f1099Gs()
-      .reduce((sum, f) => sum + f.form.taxableGrantAmount, 0)
+      .reduce((sum, f) => sum + (f.form.taxableGrantAmount ?? 0), 0)
     if (rtaaPayments > 0) {
       this.otherIncomeStrings.add('RTAA Payments')
     }
@@ -323,7 +323,7 @@ export default class Schedule1 extends F1040Attachment {
     this.l8t(),
     this.l8u(),
     this.l8v(),
-    Array.from(this.otherIncomeStrings).join(' '),
+    Array.from(this.otherIncomeStrings).join(', '),
     this.l8z(),
     this.l9(),
     this.l10(),
@@ -414,7 +414,7 @@ export default class Schedule1 extends F1040Attachment {
     text('topmostSubform[0].Page1[0].f1_34[0]', this.l8v()),
     text(
       'topmostSubform[0].Page1[0].Line8z_ReadOrder[0].f1_35[0]',
-      Array.from(this.otherIncomeStrings).join(' ')
+      Array.from(this.otherIncomeStrings).join(', ')
     ),
     text('topmostSubform[0].Page1[0].f1_36[0]', this.l8z()),
     text('topmostSubform[0].Page1[0].f1_37[0]', this.l9()),

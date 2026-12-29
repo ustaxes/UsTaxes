@@ -132,8 +132,8 @@ export enum Income1099Type {
   INT = 'INT',
   DIV = 'DIV',
   R = 'R',
-  DA = 'DA',
   SSA = 'SSA',
+  DA = 'DA',
   G = 'G'
 }
 
@@ -224,17 +224,18 @@ export interface F1099SSAData {
   federalIncomeTaxWithheld: number
 }
 
+/** TODO: Support 1099-G trade or business refunds, agricultural payments, state withholding, and unemployment repayments. */
 export interface F1099GData {
-  unemploymentCompensation: number
-  stateOrLocalIncomeTaxRefund: number
+  unemploymentCompensation?: number
+  stateOrLocalIncomeTaxRefund?: number
   /** Tax year for the state or local refund in box 2. */
   stateOrLocalIncomeTaxRefundTaxYear?: string
   /** Taxable portion of box 2, reported on Schedule 1 line 1. */
   taxableStateOrLocalIncomeTaxRefund?: number
   /** Reemployment Trade Adjustment Assistance payments (box 5). */
   rtaaPayments?: number
-  taxableGrantAmount: number
-  federalIncomeTaxWithheld: number
+  taxableGrantAmount?: number
+  federalIncomeTaxWithheld?: number
 }
 
 export interface Income1099<T, D> {

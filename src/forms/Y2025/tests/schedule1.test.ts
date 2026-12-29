@@ -7,14 +7,18 @@ import F1040 from '../irsForms/F1040'
 const makeReturn = (
   otherIncome: OtherIncome,
   f1099Gs: Income1099G[] = []
-): F1040 =>
-  new F1040(
+): F1040 => {
+  const includesSpouse = f1099Gs.some(
+    (form) => form.personRole === PersonRole.SPOUSE
+  )
+
+  return new F1040(
     {
       ...blankState,
       otherIncome,
       f1099s: f1099Gs,
       taxPayer: {
-        filingStatus: FilingStatus.S,
+        filingStatus: includesSpouse ? FilingStatus.MFJ : FilingStatus.S,
         primaryPerson: {
           address: { address: '1 Main St', city: 'city', state: 'AL' },
           firstName: 'Pat',
@@ -25,11 +29,24 @@ const makeReturn = (
           isBlind: false,
           dateOfBirth: new Date('1985-06-01')
         },
+        spouse: includesSpouse
+          ? {
+              address: { address: '1 Main St', city: 'city', state: 'AL' },
+              firstName: 'Sam',
+              lastName: 'Payer',
+              ssid: '222222222',
+              role: PersonRole.SPOUSE,
+              isTaxpayerDependent: false,
+              isBlind: false,
+              dateOfBirth: new Date('1985-06-01')
+            }
+          : undefined,
         dependents: []
       }
     },
     []
   )
+}
 
 // 2025 Schedule 1 PDF fields, by the line their tooltip names.
 const field = {
@@ -37,6 +54,7 @@ const field = {
   l8e: 'topmostSubform[0].Page1[0].f1_17[0]', // Income from Form 8853
   l8h: 'topmostSubform[0].Page1[0].f1_20[0]', // Jury duty pay
   l8i: 'topmostSubform[0].Page1[0].f1_21[0]', // Prizes and awards
+  l8zDescription: 'topmostSubform[0].Page1[0].Line8z_ReadOrder[0].f1_35[0]',
   l8q: 'topmostSubform[0].Page1[0].f1_29[0]', // Taxable ABLE distributions
   l8u: 'topmostSubform[0].Page1[0].f1_33[0]', // Wages earned while incarcerated
   l19a: 'topmostSubform[0].Page2[0].f2_09[0]', // Alimony paid
@@ -75,34 +93,83 @@ describe('Schedule 1 (2025)', () => {
   })
 
   it('attributes 1099-G income and withholding to the 2025 forms', () => {
-    const f1040 = makeReturn(
+    const f1040 = makeReturn({}, [
       {
-        taxableStateLocalRefunds: 50,
-        unemploymentCompensation: 25
-      },
-      [
-        {
-          payer: 'State Department',
-          type: Income1099Type.G,
-          personRole: PersonRole.PRIMARY,
-          form: {
-            unemploymentCompensation: 1200,
-            stateOrLocalIncomeTaxRefund: 2000,
-            stateOrLocalIncomeTaxRefundTaxYear: '2024',
-            taxableStateOrLocalIncomeTaxRefund: 500,
-            rtaaPayments: 150,
-            taxableGrantAmount: 300,
-            federalIncomeTaxWithheld: 100
-          }
+        payer: 'State Department',
+        type: Income1099Type.G,
+        personRole: PersonRole.PRIMARY,
+        form: {
+          unemploymentCompensation: 1200,
+          stateOrLocalIncomeTaxRefund: 2000,
+          stateOrLocalIncomeTaxRefundTaxYear: '2024',
+          taxableStateOrLocalIncomeTaxRefund: 500,
+          rtaaPayments: 150,
+          taxableGrantAmount: 300,
+          federalIncomeTaxWithheld: 100
         }
-      ]
-    )
+      }
+    ])
 
-    expect(f1040.schedule1.l1()).toBe(550)
-    expect(f1040.schedule1.l7()).toBe(1225)
+    expect(f1040.schedule1.l1()).toBe(500)
+    expect(f1040.schedule1.l7()).toBe(1200)
     expect(f1040.schedule1.l8z()).toBe(450)
-    expect(f1040.l8()).toBe(2225)
+    expect(f1040.l8()).toBe(2150)
     expect(f1040.l25b()).toBe(100)
     expect(f1040.schedules()).toContain(f1040.schedule1)
+    const pdf = new Map(
+      f1040.schedule1.fillInstructions().map((i) => [i.name, i.value])
+    )
+    expect(pdf.get(field.l8zDescription)).toBe('RTAA Payments, Taxable Grants')
+  })
+
+  it('does not treat a gross Box 2 refund as taxable without a taxable amount', () => {
+    const f1040 = makeReturn({}, [
+      {
+        payer: 'State Department',
+        type: Income1099Type.G,
+        personRole: PersonRole.PRIMARY,
+        form: { stateOrLocalIncomeTaxRefund: 2000 }
+      }
+    ])
+
+    expect(f1040.schedule1.l1()).toBeUndefined()
+    expect(f1040.schedule1.isNeeded()).toBe(false)
+    expect(f1040.schedules()).not.toContain(f1040.schedule1)
+  })
+
+  it('aggregates multiple 1099-Gs, including spouse forms', () => {
+    const f1040 = makeReturn({}, [
+      {
+        payer: 'Primary payer',
+        type: Income1099Type.G,
+        personRole: PersonRole.PRIMARY,
+        form: {
+          unemploymentCompensation: 500,
+          stateOrLocalIncomeTaxRefund: 1000,
+          taxableStateOrLocalIncomeTaxRefund: 250,
+          rtaaPayments: 25,
+          taxableGrantAmount: 100,
+          federalIncomeTaxWithheld: 50
+        }
+      },
+      {
+        payer: 'Spouse payer',
+        type: Income1099Type.G,
+        personRole: PersonRole.SPOUSE,
+        form: {
+          unemploymentCompensation: 300,
+          stateOrLocalIncomeTaxRefund: 500,
+          taxableStateOrLocalIncomeTaxRefund: 100,
+          rtaaPayments: 10,
+          taxableGrantAmount: 50,
+          federalIncomeTaxWithheld: 20
+        }
+      }
+    ])
+
+    expect(f1040.schedule1.l1()).toBe(350)
+    expect(f1040.schedule1.l7()).toBe(800)
+    expect(f1040.schedule1.l8z()).toBe(185)
+    expect(f1040.l25b()).toBe(70)
   })
 })

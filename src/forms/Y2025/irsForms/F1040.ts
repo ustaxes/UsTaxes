@@ -616,7 +616,7 @@ export default class F1040 extends F1040Base {
       0
     ) +
     this.f1099Gs().reduce(
-      (res, f1099) => res + f1099.form.federalIncomeTaxWithheld,
+      (res, f1099) => res + (f1099.form.federalIncomeTaxWithheld ?? 0),
       0
     )
 
