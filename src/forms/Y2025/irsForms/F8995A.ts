@@ -1,6 +1,7 @@
 import F8995, { getF8995PhaseOutIncome } from './F8995'
 
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
+import type { ScheduleK1Form1065 } from 'ustaxes/core/data'
 import { FilingStatus } from 'ustaxes/core/data'
 import { sumFields } from 'ustaxes/core/irsForms/util'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
@@ -19,18 +20,32 @@ export default class F8995A extends F8995 {
   /** Parts I to III have columns A to C. */
   readonly businessesPerCopy: number = 3
 
-  // TODO: Form 8995-A nets losses across businesses on Schedule C (Form
-  // 8995-A), which isn't implemented, so only K-1s with positive QBI are
-  // carried to the per-business columns here.
+  /**
+   * K-1s carried to the per-business columns. Businesses with a QBI loss
+   * have no column; their losses reduce these through adjustedQbi.
+   */
   applicableK1s = () =>
     this.f1040.validK1s().filter((k1) => k1.section199AQBI > 0)
+
+  /**
+   * Schedule C (Form 8995-A), loss netting: the losses of every business are
+   * apportioned among all businesses with positive QBI, on any copy of the
+   * form, in proportion to their QBI.
+   */
+  // TODO: Fill the Schedule C (Form 8995-A) PDF
+  adjustedQbi = (k1?: ScheduleK1Form1065): number | undefined => {
+    if (k1 === undefined) return undefined
+    const gains = sumFields(this.applicableK1s().map((k) => k.section199AQBI))
+    const losses = this.f1040.totalQbi() - gains
+    return Math.max(0, k1.section199AQBI + (losses * k1.section199AQBI) / gains)
+  }
 
   copies = (): F8995A[] =>
     this.extraCopies().map((index) => new F8995A(this.f1040, index))
 
-  l2a = (): number | undefined => this.k1sOnCopy()[0]?.section199AQBI
-  l2b = (): number | undefined => this.k1sOnCopy()[1]?.section199AQBI
-  l2c = (): number | undefined => this.k1sOnCopy()[2]?.section199AQBI
+  l2a = (): number | undefined => this.adjustedQbi(this.k1sOnCopy()[0])
+  l2b = (): number | undefined => this.adjustedQbi(this.k1sOnCopy()[1])
+  l2c = (): number | undefined => this.adjustedQbi(this.k1sOnCopy()[2])
 
   l3a = (): number | undefined => ifNumber(this.l2a(), (num) => num * 0.2)
   l3b = (): number | undefined => ifNumber(this.l2b(), (num) => num * 0.2)
@@ -126,12 +141,14 @@ export default class F8995A extends F8995 {
   l18b = (): number | undefined => ifNumber(this.l10b(), (num) => num)
   l18c = (): number | undefined => ifNumber(this.l10c(), (num) => num)
 
+  // Part III reduces line 3 only when line 10 is less than line 3. Loss
+  // netting lowers line 3 but not wages, so line 10 is often the larger one.
   l19a = (): number | undefined =>
-    ifNumber(this.l17a(), (num) => num - (this.l18a() ?? 0))
+    ifNumber(this.l17a(), (num) => Math.max(0, num - (this.l18a() ?? 0)))
   l19b = (): number | undefined =>
-    ifNumber(this.l17b(), (num) => num - (this.l18b() ?? 0))
+    ifNumber(this.l17b(), (num) => Math.max(0, num - (this.l18b() ?? 0)))
   l19c = (): number | undefined =>
-    ifNumber(this.l17c(), (num) => num - (this.l18c() ?? 0))
+    ifNumber(this.l17c(), (num) => Math.max(0, num - (this.l18c() ?? 0)))
 
   l20 = (): number => this.f1040.taxableIncomeBeforeQbi()
   l21 = (): number =>
