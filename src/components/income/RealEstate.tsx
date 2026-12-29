@@ -45,6 +45,7 @@ interface PropertyAddForm {
   otherPropertyType?: string
   expenses: Partial<{ [K in PropertyExpenseTypeName]: number }>
   otherExpenseType?: string
+  priorYearUnallowedLoss?: number
 }
 
 const blankAddForm: PropertyAddForm = {
@@ -96,7 +97,8 @@ const toProperty = (formData: PropertyAddForm): Property => {
     otherPropertyType,
     personalUseDays,
     expenses,
-    otherExpenseType
+    otherExpenseType,
+    priorYearUnallowedLoss
   } = formData
 
   if (address === undefined || propertyType === undefined) {
@@ -119,7 +121,11 @@ const toProperty = (formData: PropertyAddForm): Property => {
     propertyType,
     otherPropertyType,
     expenses: newExpenses,
-    otherExpenseType
+    otherExpenseType,
+    priorYearUnallowedLoss:
+      Number(priorYearUnallowedLoss ?? 0) > 0
+        ? Number(priorYearUnallowedLoss)
+        : undefined
   }
 }
 
@@ -134,7 +140,8 @@ const toUserInput = (property: Property): PropertyAddForm => {
     propertyType: property.propertyType,
     otherPropertyType: property.otherPropertyType,
     expenses: property.expenses,
-    otherExpenseType: property.otherExpenseType
+    otherExpenseType: property.otherExpenseType,
+    priorYearUnallowedLoss: property.priorYearUnallowedLoss
   }
 }
 
@@ -293,6 +300,22 @@ export default function RealEstate(): ReactElement {
             ))
           )
           .value()}
+      </Grid>
+      <h4>Prior years</h4>
+      <p>
+        If some of this property&apos;s loss wasn&apos;t allowed in earlier
+        years, enter the amount carried forward for this property only: the
+        &quot;Unallowed loss&quot; on this property&apos;s row of your 2024 Form
+        8582 (Part VIII, column (b)). Don&apos;t enter the form&apos;s total,
+        and leave this blank if there is none.
+      </p>
+      <Grid container spacing={2}>
+        <LabeledInput
+          name="priorYearUnallowedLoss"
+          label="Unallowed loss carried forward for this property"
+          patternConfig={Patterns.currency}
+          required={false}
+        />
       </Grid>
     </FormListContainer>
   )

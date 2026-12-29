@@ -104,7 +104,13 @@ export default function GettingStarted(): ReactElement {
         care), 8863 (education), 8962 (premium tax credit), 4137 (unreported
         tips), and 8919 (uncollected payroll taxes), but it has no interview
         fields for them and does not include those forms in the PDF. There is no
-        foreign tax credit interview field or Form 1116 attachment. See the{' '}
+        foreign tax credit interview field or Form 1116 attachment. Form 8582
+        limits rental and passive K-1 losses on Schedule E, including prior-year
+        unallowed losses you enter, assuming you actively participate in each
+        rental. The form itself is not in the PDF: unless you meet the exception
+        in its instructions, complete and attach it yourself, and keep its
+        unallowed losses to enter next year, since UsTaxes does not show them
+        yet. See the{' '}
         <Link href={urls.coverageTracker}>2025 federal coverage tracker</Link>{' '}
         for other limitations.
       </p>
