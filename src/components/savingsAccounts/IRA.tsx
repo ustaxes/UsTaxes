@@ -261,7 +261,7 @@ export default function IRA(): ReactElement {
         />
         <LabeledInput
           name="federalIncomeTaxWithheld"
-          label={boxLabel('4a', 'Federal income tax withheld')}
+          label={boxLabel('4', 'Federal income tax withheld')}
           patternConfig={Patterns.currency}
           required={false}
           sizes={{ xs: 12, lg: 6 }}
