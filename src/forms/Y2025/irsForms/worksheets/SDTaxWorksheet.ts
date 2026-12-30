@@ -33,7 +33,7 @@ export default class SDTaxWorksheet extends Worksheet {
       sd.l15() > 0 &&
       sd.l16() > 0
 
-    const f4952Condition = f4952 !== undefined && f4952.l4g() > 0
+    const f4952Condition = f4952 !== undefined && (f4952.l4g() ?? 0) > 0
 
     return sdCondition || f4952Condition
   }

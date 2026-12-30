@@ -98,7 +98,7 @@ export default class ScheduleA extends F1040Attachment {
     if (raw === 0) return undefined
     // If F4952 is needed, use the capped deductible amount
     const f4952 = this.f1040.f4952
-    if (f4952 !== undefined) return f4952.l4g()
+    if (f4952 !== undefined) return f4952.l8()
     return raw
   }
 
