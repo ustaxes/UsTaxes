@@ -3,7 +3,7 @@ import { Helmet } from 'react-helmet'
 import { Link } from 'react-router-dom'
 import Alert from '@material-ui/lab/Alert'
 import { useForm, FormProvider } from 'react-hook-form'
-import { Icon, Grid } from '@material-ui/core'
+import { FormHelperText, Icon, Grid } from '@material-ui/core'
 import { useSelector as useYearsSelector } from 'react-redux'
 import type { TaxesState, YearsTaxesState } from 'ustaxes/redux'
 import { useDispatch, useSelector } from 'ustaxes/redux'
@@ -46,6 +46,34 @@ const showIncome = (a: Supported1099): ReactElement => {
     }
     case Income1099Type.DIV: {
       return <Currency value={a.form.dividends} />
+    }
+    case Income1099Type.G: {
+      return (
+        <span>
+          Unemployment Compensation:{' '}
+          <Currency value={a.form.unemploymentCompensation ?? 0} />
+          <br />
+          State or Local Income Tax Refund:{' '}
+          <Currency value={a.form.stateOrLocalIncomeTaxRefund ?? 0} />
+          <br />
+          {a.form.stateOrLocalIncomeTaxRefundTaxYear && (
+            <>
+              Box 2 tax year: {a.form.stateOrLocalIncomeTaxRefundTaxYear}
+              <br />
+            </>
+          )}
+          Taxable State or Local Income Tax Refund:{' '}
+          <Currency value={a.form.taxableStateOrLocalIncomeTaxRefund ?? 0} />
+          <br />
+          RTAA Payments: <Currency value={a.form.rtaaPayments ?? 0} />
+          <br />
+          Taxable Grant Amount:{' '}
+          <Currency value={a.form.taxableGrantAmount ?? 0} />
+          <br />
+          Federal Income Tax Withheld:{' '}
+          <Currency value={a.form.federalIncomeTaxWithheld ?? 0} />
+        </span>
+      )
     }
     case Income1099Type.R: {
       return (
@@ -115,6 +143,14 @@ interface F1099UserInput {
   // benefitsPaid: string | number
   // benefitsRepaid: string | number
   netBenefits: string | number
+  // G fields
+  unemploymentCompensation: string | number
+  stateOrLocalIncomeTaxRefund: string | number
+  stateOrLocalIncomeTaxRefundTaxYear: string
+  taxableStateOrLocalIncomeTaxRefund: string | number
+  rtaaPayments: string | number
+  taxableGrantAmount: string | number
+  // federalIncomeTaxWithheld is shared with R fields
 }
 
 const blankUserInput: F1099UserInput = {
@@ -140,7 +176,14 @@ const blankUserInput: F1099UserInput = {
   // SSA fields
   // benefitsPaid: '',
   // benefitsRepaid: '',
-  netBenefits: ''
+  netBenefits: '',
+  // G fields
+  unemploymentCompensation: '',
+  stateOrLocalIncomeTaxRefund: '',
+  stateOrLocalIncomeTaxRefundTaxYear: '',
+  taxableStateOrLocalIncomeTaxRefund: '',
+  rtaaPayments: '',
+  taxableGrantAmount: ''
 }
 
 const toUserInput = (f: Supported1099): F1099UserInput => ({
@@ -174,6 +217,20 @@ const toUserInput = (f: Supported1099): F1099UserInput => ({
       }
       case Income1099Type.DA: {
         return f.form
+      }
+      case Income1099Type.G: {
+        return {
+          ...f.form,
+          unemploymentCompensation: f.form.unemploymentCompensation ?? '',
+          stateOrLocalIncomeTaxRefund: f.form.stateOrLocalIncomeTaxRefund ?? '',
+          stateOrLocalIncomeTaxRefundTaxYear:
+            f.form.stateOrLocalIncomeTaxRefundTaxYear ?? '',
+          taxableStateOrLocalIncomeTaxRefund:
+            f.form.taxableStateOrLocalIncomeTaxRefund ?? '',
+          rtaaPayments: f.form.rtaaPayments ?? '',
+          taxableGrantAmount: f.form.taxableGrantAmount ?? '',
+          federalIncomeTaxWithheld: f.form.federalIncomeTaxWithheld ?? ''
+        }
       }
     }
   })()
@@ -263,6 +320,33 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
         }
       }
     }
+    case Income1099Type.G: {
+      return {
+        payer: input.payer,
+        personRole: input.personRole ?? PersonRole.PRIMARY,
+        type: input.formType,
+        form: {
+          unemploymentCompensation: optionalNumber(
+            input.unemploymentCompensation
+          ),
+          stateOrLocalIncomeTaxRefund: optionalNumber(
+            input.stateOrLocalIncomeTaxRefund
+          ),
+          stateOrLocalIncomeTaxRefundTaxYear:
+            input.stateOrLocalIncomeTaxRefundTaxYear === ''
+              ? undefined
+              : input.stateOrLocalIncomeTaxRefundTaxYear,
+          taxableStateOrLocalIncomeTaxRefund: optionalNumber(
+            input.taxableStateOrLocalIncomeTaxRefund
+          ),
+          rtaaPayments: optionalNumber(input.rtaaPayments),
+          taxableGrantAmount: optionalNumber(input.taxableGrantAmount),
+          federalIncomeTaxWithheld: optionalNumber(
+            input.federalIncomeTaxWithheld
+          )
+        }
+      }
+    }
   }
 }
 
@@ -273,6 +357,9 @@ export default function F1099Info(): ReactElement {
   )
   // Only Y2025 reads box 8 and box 12 into Form 1040 line 2a.
   const showTaxExemptInterest = TaxYears[activeYear] >= TaxYears.Y2025
+  const availableFormTypes = Object.values(Income1099Type).filter(
+    (formType) => formType !== Income1099Type.G || showTaxExemptInterest
+  )
 
   const defaultValues = blankUserInput
 
@@ -392,6 +479,65 @@ export default function F1099Info(): ReactElement {
     </Grid>
   )
 
+  const gFields = (
+    <Grid container spacing={2}>
+      <LabeledInput
+        label={boxLabel('1', 'Unemployment Compensation')}
+        patternConfig={Patterns.currency}
+        name="unemploymentCompensation"
+        required={false}
+      />
+      <LabeledInput
+        label={boxLabel('2', 'State or Local Income Tax Refund')}
+        patternConfig={Patterns.currency}
+        name="stateOrLocalIncomeTaxRefund"
+        required={false}
+      />
+      <LabeledInput
+        label={boxLabel('3', 'Tax year of Box 2 refund')}
+        name="stateOrLocalIncomeTaxRefundTaxYear"
+        required={false}
+      />
+      <LabeledInput
+        label="Taxable portion of Box 2 (Schedule 1, line 1)"
+        patternConfig={Patterns.currency}
+        name="taxableStateOrLocalIncomeTaxRefund"
+        required={false}
+        rules={{
+          validate: (value) =>
+            value === '' ||
+            Number(value) <= Number(watch('stateOrLocalIncomeTaxRefund')) ||
+            'Taxable portion cannot exceed the Box 2 refund'
+        }}
+      />
+      <Grid item xs={12}>
+        <FormHelperText>
+          Taxability may depend on whether you itemized deductions for the tax
+          year this refund relates to (Box 3, if present). See the State and
+          Local Income Tax Refund Worksheet.
+        </FormHelperText>
+      </Grid>
+      <LabeledInput
+        label={boxLabel('4', 'Federal Income Tax Withheld')}
+        patternConfig={Patterns.currency}
+        name="federalIncomeTaxWithheld"
+        required={false}
+      />
+      <LabeledInput
+        label={boxLabel('5', 'RTAA Payments')}
+        patternConfig={Patterns.currency}
+        name="rtaaPayments"
+        required={false}
+      />
+      <LabeledInput
+        label={boxLabel('6', 'Taxable Grant Amount')}
+        patternConfig={Patterns.currency}
+        name="taxableGrantAmount"
+        required={false}
+      />
+    </Grid>
+  )
+
   const rFields = (
     <Grid container spacing={2}>
       <Alert severity="warning">
@@ -464,7 +610,8 @@ export default function F1099Info(): ReactElement {
     [Income1099Type.DIV]: divFields,
     [Income1099Type.R]: rFields,
     [Income1099Type.SSA]: ssaFields,
-    [Income1099Type.DA]: bFields
+    [Income1099Type.DA]: bFields,
+    [Income1099Type.G]: gFields
   }
 
   const titles = {
@@ -473,7 +620,8 @@ export default function F1099Info(): ReactElement {
     [Income1099Type.DIV]: '1099-DIV',
     [Income1099Type.R]: '1099-R',
     [Income1099Type.SSA]: 'SSA-1099',
-    [Income1099Type.DA]: '1099-DA'
+    [Income1099Type.DA]: '1099-DA',
+    [Income1099Type.G]: '1099-G'
   }
 
   const form: ReactElement | undefined = (
@@ -504,7 +652,7 @@ export default function F1099Info(): ReactElement {
       <Grid container spacing={2}>
         <GenericLabeledDropdown
           autofocus={true}
-          dropDownData={Object.values(Income1099Type)}
+          dropDownData={availableFormTypes}
           label="Form Type"
           valueMapping={(v: Income1099Type) => v}
           name="formType"
