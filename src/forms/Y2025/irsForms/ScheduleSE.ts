@@ -4,7 +4,7 @@ import { sumFields } from 'ustaxes/core/irsForms/util'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 import { text, checkbox } from 'ustaxes/core/pdfFiller'
 import { fica } from '../data/federal'
-import type { Person } from 'ustaxes/core/data'
+import type { Person, SelfEmployedIncome } from 'ustaxes/core/data'
 import { PersonRole } from 'ustaxes/core/data'
 import type F1040 from './F1040'
 
@@ -33,19 +33,19 @@ export default class ScheduleSE extends F1040Attachment {
   private k1s = () =>
     this.f1040.validK1s().filter((k1) => k1.personRole === this.role)
 
+  // Statutory employee income isn't subject to SE tax (Schedule SE line 2
+  // instructions).
+  private businesses = (): SelfEmployedIncome[] =>
+    this.f1040
+      .validSelfEmployedIncome()
+      .filter((s) => s.personRole === this.role && !s.isStatutoryEmployee)
+
   /**
    * Schedule C net profit for this person, excluding statutory employee
-   * income, which isn't subject to SE tax (Schedule SE line 2 instructions).
-   *
-   * Only counted when a Schedule C is on the return (f1040.scheduleC), so SE
-   * tax stays consistent with Schedule 1 line 3 business income.
+   * income.
    */
   scheduleCNetProfit = (): number =>
-    this.f1040.scheduleC === undefined
-      ? 0
-      : (this.f1040.info.selfEmployedIncome ?? [])
-          .filter((s) => s.personRole === this.role && !s.isStatutoryEmployee)
-          .reduce((sum, s) => sum + s.grossReceipts - s.expenses, 0)
+    this.businesses().reduce((sum, s) => sum + s.grossReceipts - s.expenses, 0)
 
   isNeeded = (): boolean => {
     const k1Income = this.k1s()
@@ -171,6 +171,25 @@ export default class ScheduleSE extends F1040Attachment {
 
   l13 = (): number | undefined =>
     this.postL4Field((): number => (this.l12() ?? 0) * 0.5)
+
+  /**
+   * The part of line 13 attributable to one Schedule C business, in
+   * proportion to its share of this person's self-employment profits. A
+   * business with a loss has no share, and neither does statutory employee
+   * income.
+   */
+  l13ForBusiness = (business: SelfEmployedIncome): number => {
+    const profit = (s: SelfEmployedIncome): number =>
+      Math.max(0, s.grossReceipts - s.expenses)
+    const total = sumFields([
+      ...this.businesses().map(profit),
+      ...this.k1s().map((k1) => Math.max(0, k1.selfEmploymentEarningsA))
+    ])
+    if (total === 0 || !this.businesses().includes(business)) {
+      return 0
+    }
+    return ((this.l13() ?? 0) * profit(business)) / total
+  }
 
   /** Name of person with self-employment income. */
   personName = (): string | undefined => {
