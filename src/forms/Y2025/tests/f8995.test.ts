@@ -39,10 +39,15 @@ const k1 = (name: string, section199AQBI: number): ScheduleK1Form1065 => ({
   section199AQBI
 })
 
-const makeReturn = (wages: number, k1s: ScheduleK1Form1065[]): F1040 =>
+const makeReturn = (
+  wages: number,
+  k1s: ScheduleK1Form1065[],
+  priorYearQbiLossCarryforward?: number
+): F1040 =>
   new F1040(
     {
       ...blankState,
+      priorYearQbiLossCarryforward,
       w2s: [w2(wages)],
       scheduleK1Form1065s: k1s,
       taxPayer: {
@@ -105,6 +110,49 @@ describe('Form 8995 QBI losses (2025)', () => {
 
   it('attaches no Form 8995 when no K-1 has QBI', () => {
     expect(makeReturn(100000, [k1('Zero', 0)]).f8995).toBeUndefined()
+  })
+})
+
+describe('Prior-year QBI loss carryforward (2025)', () => {
+  it('reduces QBI through Form 8995 line 3', () => {
+    const f1040 = makeReturn(100000, [k1('Gain', 10000)], 8000)
+    expect(f1040.f8995?.l3()).toBe(-8000)
+    expect(f1040.f8995?.l4()).toBe(2000)
+    expect(f1040.f8995?.l16()).toBe(0)
+    expect(f1040.l13a()).toBe(400)
+  })
+
+  it('carries the unused part forward again on line 16', () => {
+    for (const wages of [100000, 400000]) {
+      const f1040 = makeReturn(wages, [k1('Gain', 10000)], 12000)
+      expect(f1040.f8995).not.toBeInstanceOf(F8995A)
+      expect(f1040.f8995?.l4()).toBe(0)
+      expect(f1040.f8995?.l16()).toBe(-2000)
+      expect(f1040.l13a()).toBe(0)
+    }
+  })
+
+  it('keeps the carryforward in a year without QBI', () => {
+    const f1040 = makeReturn(100000, [], 8000)
+    expect(f1040.f8995).toBeInstanceOf(F8995)
+    expect(f1040.f8995?.l16()).toBe(-8000)
+    expect(f1040.l13a()).toBe(0)
+  })
+
+  it('is netted against each business on Form 8995-A', () => {
+    const f1040 = makeReturn(
+      400000,
+      [
+        { ...k1('Large', 30000), w2Wages: 50000 },
+        { ...k1('Small', 10000), w2Wages: 50000 }
+      ],
+      8000
+    )
+    const f8995a = f1040.f8995 as F8995A
+    expect(f8995a).toBeInstanceOf(F8995A)
+    expect(f8995a.l2a()).toBe(24000)
+    expect(f8995a.l2b()).toBe(8000)
+    expect(f1040.l13a()).toBeCloseTo(6400, 6)
   })
 })
 

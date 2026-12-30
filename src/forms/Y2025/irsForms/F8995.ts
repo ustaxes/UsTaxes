@@ -82,7 +82,11 @@ export default class F8995 extends F1040Attachment {
     this.applicableK1s()
       .map((k1) => k1.section199AQBI)
       .reduce((c, a) => c + a, 0)
-  l3 = (): number | undefined => undefined
+  // Line 3: Qualified business net (loss) carryforward from the prior year.
+  l3 = (): number | undefined => {
+    const carryforward = this.f1040.priorYearQbiLoss()
+    return carryforward > 0 ? -carryforward : undefined
+  }
   // Line 4: Combine lines 2 and 3. If zero or less, enter -0-.
   l4 = (): number | undefined =>
     ifNumber(this.l2(), (num) => Math.max(0, num + (this.l3() ?? 0)))

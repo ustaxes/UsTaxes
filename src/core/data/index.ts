@@ -1146,6 +1146,11 @@ export interface Information<D = Date> {
    */
   marketplace1095As?: Form1095A[]
   /**
+   * Qualified business loss carried forward from the prior year (prior-year
+   * Form 8995, line 16). Enter as a positive number. Flows to Form 8995 line 3.
+   */
+  priorYearQbiLossCarryforward?: number
+  /**
    * Capital loss carryover from prior tax year (Schedule D).
    * Enter as a positive number; it will be applied as a reduction to gains.
    */
