@@ -201,6 +201,42 @@ describe('ScheduleEIC 2025 computation', () => {
     expect(atLimit.l27a()).toBeGreaterThan(0)
   })
 
+  it('does not count 1099-G amounts on Schedule 1 line 8z as investment income', () => {
+    // A rental puts Schedule E on the return, so Step 3 sends the filer to
+    // Pub 596 Worksheet 1. Its line 4 takes only the Form 8814 part of line
+    // 8z, so the $12,000 taxable grant (above the $11,950 limit) is left out
+    // and investment income is just the $500 net rent.
+    const f1040 = eicReturn(20000, [child('2015-01-01')], {
+      realEstate: [
+        {
+          address: { address: '2 Main St', city: 'city', state: 'AL' },
+          rentalDays: 365,
+          personalUseDays: 0,
+          rentReceived: 2000,
+          propertyType: 'singleFamily',
+          qualifiedJointVenture: false,
+          expenses: { repairs: 1500 }
+        }
+      ],
+      f1099s: [
+        {
+          payer: 'State agency',
+          type: Income1099Type.G,
+          personRole: PersonRole.PRIMARY,
+          form: { taxableGrantAmount: 12000 }
+        }
+      ]
+    })
+    expect(f1040.scheduleE.isNeeded()).toBe(true)
+    expect(f1040.schedule1.l8z()).toBe(12000)
+    expect(f1040.scheduleEIC.pub596Worksheet1.l4()).toBeUndefined()
+    expect(f1040.scheduleEIC.pub596Worksheet1.l14()).toBe(500)
+    expect(f1040.scheduleEIC.allowed()).toBe(true)
+    // AGI $32,500, 1 child: $4,328 - 15.98% x ($32,525 - $23,350) = $2,862.
+    expect(f1040.l11b()).toBe(32500)
+    expect(f1040.l27a()).toBe(2862)
+  })
+
   it('figures the credit on earned income alone when AGI is below the phase-out start', () => {
     // Earned income $8,040; a $2,000 IRA deduction makes AGI $6,040, which is
     // below $23,350, so Worksheet A uses only the earned income amount:

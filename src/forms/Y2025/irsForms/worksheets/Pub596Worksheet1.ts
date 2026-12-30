@@ -15,14 +15,17 @@ export default class Pub596Worksheet1 {
   l2 = (): number | undefined =>
     sumFields([this.f1040.l2a(), this.f1040.f8814?.l1b()])
   l3 = (): number | undefined => this.f1040.l3b()
+  // Only the part of Schedule 1 line 8z that comes from Form 8814 (a child's
+  // interest and dividends) is investment income. Other line 8z amounts, such
+  // as 1099-G RTAA payments and taxable grants, are not.
   l4 = (): number | undefined => {
-    if (this.f1040.schedule1.l8g() === undefined)
-      return this.f1040.schedule1.l8z()
+    const f8814 = this.f1040.f8814
+    if (f8814 === undefined) return undefined
 
-    if (this.f1040.f8814 !== undefined) {
-      const worksheet2 = new Pub596Worksheet2(this.f1040.f8814)
-      return worksheet2.result()
-    }
+    // Worksheet 2 is only needed when the child received an Alaska Permanent
+    // Fund dividend.
+    const worksheet2 = new Pub596Worksheet2(f8814)
+    return worksheet2.l6() === undefined ? f8814.l12() : worksheet2.result()
   }
 
   l5 = (): number => ((this.f1040.l7a() ?? 0) < 0 ? 0 : (this.f1040.l7a() ?? 0))
