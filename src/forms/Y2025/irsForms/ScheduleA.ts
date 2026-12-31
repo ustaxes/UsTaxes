@@ -37,39 +37,52 @@ export const mortgageInterestDebtScale = (
   const post2017Limit = isMfs ? 375000 : 750000
   const pre2018Limit = isMfs ? 500000 : 1000000
   const qualifyingDebt =
-    Math.min(post2017Debt, post2017Limit) +
-    Math.min(pre2018Debt, pre2018Limit)
+    Math.min(post2017Debt, post2017Limit) + Math.min(pre2018Debt, pre2018Limit)
 
   return Math.min(1, qualifyingDebt / totalDebt)
+}
+
+export const deductible1098Amounts = (
+  forms: F1098[],
+  filingStatus: FilingStatus
+): number => {
+  let debtAfter2017 = 0
+  let debtBefore2018 = 0
+  let interestWithReportedPrincipal = 0
+  let interestWithoutReportedPrincipal = 0
+
+  forms.forEach((f1098) => {
+    const principal = Math.max(0, Number(f1098.outstandingMortgagePrincipal))
+    const reportedAmount = Number(f1098.interest) + Number(f1098.points)
+
+    if (principal === 0) {
+      interestWithoutReportedPrincipal += reportedAmount
+      return
+    }
+
+    const originationDate =
+      f1098.originationDate instanceof Date
+        ? f1098.originationDate
+        : new Date(f1098.originationDate)
+    if (originationDate > new Date('2017-12-15T00:00:00')) {
+      debtAfter2017 += principal
+    } else {
+      debtBefore2018 += principal
+    }
+    interestWithReportedPrincipal += reportedAmount
+  })
+
+  return (
+    interestWithoutReportedPrincipal +
+    interestWithReportedPrincipal *
+      mortgageInterestDebtScale(debtAfter2017, debtBefore2018, filingStatus)
+  )
 }
 
 export const deductible1098Amount = (
   f1098: F1098,
   filingStatus: FilingStatus
-): number => {
-  const principal = Math.max(
-    0,
-    Number(f1098.outstandingMortgagePrincipal)
-  )
-  if (principal === 0) return Number(f1098.interest) + Number(f1098.points)
-
-  const originationDate =
-    f1098.originationDate instanceof Date
-      ? f1098.originationDate
-      : new Date(f1098.originationDate)
-  const post2017 = originationDate > new Date('2017-12-15T00:00:00')
-  const limit =
-    filingStatus === FilingStatus.MFS
-      ? post2017
-        ? 375000
-        : 500000
-      : post2017
-        ? 750000
-        : 1000000
-
-  const reportedAmount = Number(f1098.interest) + Number(f1098.points)
-  return reportedAmount * Math.min(1, limit / principal)
-}
+): number => deductible1098Amounts([f1098], filingStatus)
 
 export default class ScheduleA extends F1040Attachment {
   tag: FormTag = 'f1040sa'
@@ -85,7 +98,10 @@ export default class ScheduleA extends F1040Attachment {
   }
 
   isNeeded = (): boolean => {
-    if (this.f1040.info.itemizedDeductions !== undefined) {
+    const hasPersonal1098 = (this.f1040.info.f1098s ?? []).some(
+      (form) => form.propertyUse !== 'rental'
+    )
+    if (this.f1040.info.itemizedDeductions !== undefined || hasPersonal1098) {
       const standardDeduction = this.f1040.standardDeduction()
       const itemizedAmount = this.deductions()
       return (
@@ -134,12 +150,12 @@ export default class ScheduleA extends F1040Attachment {
   // TODO
   l8AllMortgageLoan = (): boolean => false
   l8a = (): number => {
-    const forms = this.f1040.info.f1098s ?? []
-    const formAmount = forms.reduce(
-      (total, f) =>
-        total +
-        deductible1098Amount(f, this.f1040.info.taxPayer.filingStatus),
-      0
+    const forms = (this.f1040.info.f1098s ?? []).filter(
+      (form) => form.propertyUse !== 'rental'
+    )
+    const formAmount = deductible1098Amounts(
+      forms,
+      this.f1040.info.taxPayer.filingStatus
     )
     return formAmount + Number(this.itemizedDeductions.interest8a)
   }
