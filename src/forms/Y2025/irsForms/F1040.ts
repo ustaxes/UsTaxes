@@ -476,10 +476,12 @@ export default class F1040 extends F1040Base {
   l4c3Name = (): string | undefined => undefined
   // This is the value of box 1 in 1099-R forms coming from pensions/annuities
   l5a = (): number | undefined =>
-    this.totalGrossDistributionsFrom1099R(PlanType1099.Pension)
+    this.totalGrossDistributionsFrom1099R(PlanType1099.Pension) +
+    this.totalGrossDistributionsFrom1099R(PlanType1099.Annuity)
   // this is the value of box 2a in 1099-R forms coming from pensions/annuities
   l5b = (): number | undefined =>
-    this.totalTaxableFrom1099R(PlanType1099.Pension)
+    this.totalTaxableFrom1099R(PlanType1099.Pension) +
+    this.totalTaxableFrom1099R(PlanType1099.Annuity)
   l5c1 = (): boolean => false
   l5c2 = (): boolean => false
   // TODO: other pension distributions?

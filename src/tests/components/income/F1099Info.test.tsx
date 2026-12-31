@@ -9,7 +9,12 @@ import {
 import { blankYearTaxesState } from 'ustaxes/redux'
 import { PagerButtons, PagerContext } from 'ustaxes/components/pager'
 import type { Information, IncomeW2 } from 'ustaxes/core/data'
-import { FilingStatus, Income1099Type, PersonRole } from 'ustaxes/core/data'
+import {
+  FilingStatus,
+  Income1099Type,
+  PersonRole,
+  PlanType1099
+} from 'ustaxes/core/data'
 import { blankState } from 'ustaxes/redux/reducer'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from 'ustaxes/testUtil'
@@ -315,6 +320,107 @@ describe('F1099Info', () => {
       })
       await screen.findByLabelText(/Total Dividends/)
       expect(screen.queryByLabelText(/Exempt-interest dividends/)).toBeNull()
+    })
+  })
+
+  describe('type of 1099-R', () => {
+    const withPlanType = (planType: PlanType1099): Information => ({
+      ...testInformationState,
+      f1099s: [
+        {
+          payer: 'payer-name',
+          type: Income1099Type.R,
+          form: {
+            grossDistribution: 1000,
+            taxableAmount: 900,
+            federalIncomeTaxWithheld: 100,
+            planType
+          },
+          personRole: PersonRole.PRIMARY
+        }
+      ]
+    })
+
+    const saved1099s = (store: InfoStore) =>
+      new TaxesStateMethods(store.getState()).info().f1099s.map((f) => f.form)
+
+    it('saves the type that was picked', async () => {
+      const { store, labelTextChange, selectOption, buttonClick } = setup({
+        ...testInformationState,
+        f1099s: []
+      })
+
+      buttonClick('Add')
+      selectOption('Form Type', Income1099Type.R)
+      labelTextChange(
+        'Enter name of bank, broker firm, or other payer',
+        'payer-name'
+      )
+      selectOption(/Recipient/, PersonRole.PRIMARY)
+      labelTextChange(/Gross Distribution/, '1000')
+      labelTextChange(/Taxable Amount/, '900')
+      labelTextChange(/Federal Income Tax Withheld/, '100')
+      selectOption('Type of 1099-R', PlanType1099.Annuity)
+      buttonClick('Save')
+
+      await waitFor(() =>
+        expect(saved1099s(store)).toEqual([
+          {
+            grossDistribution: 1000,
+            taxableAmount: 900,
+            federalIncomeTaxWithheld: 100,
+            planType: PlanType1099.Annuity
+          }
+        ])
+      )
+      expect(screen.getByText(/Plan Type: Annuity/)).toBeInTheDocument()
+    })
+
+    it('does not offer IRAs, which go on the IRA page', () => {
+      const { selectOption, buttonClick } = setup(testInformationState)
+
+      buttonClick('Add')
+      selectOption('Form Type', Income1099Type.R)
+
+      const options = Array.from(
+        screen.getByLabelText<HTMLSelectElement>('Type of 1099-R').options
+      ).map((o) => o.value)
+      expect(options).toEqual(['', PlanType1099.Pension, PlanType1099.Annuity])
+    })
+
+    // IRA types come from files saved before the IRA page was added
+    it.each([PlanType1099.Annuity, PlanType1099.Pension, PlanType1099.IRA])(
+      'keeps %s when another box is edited',
+      async (planType) => {
+        const { store, labelTextChange, buttonClick } = setup(
+          withPlanType(planType)
+        )
+
+        userEvent.click(screen.getAllByRole('button')[0])
+        labelTextChange(/Taxable Amount/, '800')
+        buttonClick('Save')
+
+        await waitFor(() =>
+          expect(saved1099s(store)).toEqual([
+            {
+              grossDistribution: 1000,
+              taxableAmount: 800,
+              federalIncomeTaxWithheld: 100,
+              planType
+            }
+          ])
+        )
+      }
+    )
+
+    it('shows the saved type when editing', () => {
+      setup(withPlanType(PlanType1099.Annuity))
+
+      userEvent.click(screen.getAllByRole('button')[0])
+
+      expect(screen.getByLabelText('Type of 1099-R')).toHaveValue(
+        PlanType1099.Annuity
+      )
     })
   })
 })

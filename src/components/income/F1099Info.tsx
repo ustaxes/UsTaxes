@@ -28,6 +28,9 @@ import { Patterns } from 'ustaxes/components/Patterns'
 import { FormListContainer } from 'ustaxes/components/FormContainer'
 import { intentionallyFloat } from 'ustaxes/core/util'
 
+// IRAs go on the IRA page. The other plan types are only in old saved data.
+const planTypes = [PlanType1099.Pension, PlanType1099.Annuity]
+
 const showIncome = (a: Supported1099): ReactElement => {
   switch (a.type) {
     case Income1099Type.INT: {
@@ -210,7 +213,7 @@ const toUserInput = (f: Supported1099): F1099UserInput => ({
         }
       }
       case Income1099Type.R: {
-        return f.form
+        return { ...f.form, RPlanType: f.form.planType }
       }
       case Income1099Type.SSA: {
         return f.form
@@ -290,7 +293,7 @@ const toF1099 = (input: F1099UserInput): Supported1099 | undefined => {
           grossDistribution: Number(input.grossDistribution),
           taxableAmount: Number(input.taxableAmount),
           federalIncomeTaxWithheld: Number(input.federalIncomeTaxWithheld),
-          planType: PlanType1099.Pension
+          planType: input.RPlanType
         }
       }
     }
@@ -562,7 +565,7 @@ export default function F1099Info(): ReactElement {
       />
       <GenericLabeledDropdown<PlanType1099, F1099UserInput>
         label="Type of 1099-R"
-        dropDownData={Object.values(PlanType1099)}
+        dropDownData={planTypes}
         valueMapping={(x) => x}
         keyMapping={(_, i) => i}
         textMapping={(status) => PlanType1099Texts[status]}

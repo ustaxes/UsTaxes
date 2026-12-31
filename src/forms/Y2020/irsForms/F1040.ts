@@ -273,10 +273,12 @@ export default class F1040 extends F1040Base {
   l4b = (): number | undefined => this.totalTaxableFromIra()
   // This is the value of box 1 in 1099-R forms coming from pensions/annuities
   l5a = (): number | undefined =>
-    this.totalGrossDistributionsFrom1099R(PlanType1099.Pension)
+    this.totalGrossDistributionsFrom1099R(PlanType1099.Pension) +
+    this.totalGrossDistributionsFrom1099R(PlanType1099.Annuity)
   // this is the value of box 2a in 1099-R forms coming from pensions/annuities
   l5b = (): number | undefined =>
-    this.totalTaxableFrom1099R(PlanType1099.Pension)
+    this.totalTaxableFrom1099R(PlanType1099.Pension) +
+    this.totalTaxableFrom1099R(PlanType1099.Annuity)
   // The sum of box 5 from SSA-1099
   l6a = (): number | undefined => this.socialSecurityBenefitsWorksheet?.l1()
   // calculation of the taxable amount of line 6a based on other income
