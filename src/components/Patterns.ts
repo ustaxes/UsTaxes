@@ -103,7 +103,7 @@ export const Patterns = {
     '##-#######'
   ),
   currency: numeric(
-    /[0-9]+(\.[0-9]{1,2})?/,
+    /^-?[0-9]+(\.[0-9]{1,2})?$/,
     'Input should be a numeric value',
     undefined,
     undefined,
