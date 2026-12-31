@@ -30,13 +30,14 @@ export default class F8995A extends F8995 {
   /**
    * Schedule C (Form 8995-A), loss netting: the losses of every business are
    * apportioned among all businesses with positive QBI, on any copy of the
-   * form, in proportion to their QBI.
+   * form, in proportion to their QBI. The loss carried forward from the prior
+   * year is netted the same way.
    */
   // TODO: Fill the Schedule C (Form 8995-A) PDF
   adjustedQbi = (k1?: ScheduleK1Form1065): number | undefined => {
     if (k1 === undefined) return undefined
     const gains = sumFields(this.applicableK1s().map((k) => k.section199AQBI))
-    const losses = this.f1040.totalQbi() - gains
+    const losses = this.f1040.totalQbi() - this.f1040.priorYearQbiLoss() - gains
     return Math.max(0, k1.section199AQBI + (losses * k1.section199AQBI) / gains)
   }
 
