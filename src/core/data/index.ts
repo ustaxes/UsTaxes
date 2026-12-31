@@ -930,7 +930,7 @@ export interface OtherIncome {
    * Prior-year disallowed investment interest expense carry-forward (Form 4952 line 2).
    * When investment interest expense from a prior year exceeded net investment income
    * and was disallowed, the disallowed amount carries forward to the current year.
-   * Enter the amount from last year's Form 4952 line 4h.
+   * Enter the amount from last year's Form 4952 line 7.
    */
   priorYearInvestmentInterestCarryover?: number
 
