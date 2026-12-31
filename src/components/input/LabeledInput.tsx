@@ -77,6 +77,7 @@ export function LabeledInput<TFormValues extends FieldValues>(
               label={label}
               mask={patternConfig.mask}
               thousandSeparator={patternConfig.thousandSeparator}
+              decimalScale={patternConfig.decimalScale}
               // prefix={patternConfig.prefix}
               allowEmptyFormatting={true}
               format={patternConfig.format}
