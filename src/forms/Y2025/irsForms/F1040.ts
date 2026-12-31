@@ -252,8 +252,9 @@ export default class F1040 extends F1040Base {
       .map((k1) => k1.section199AQBI)
       .reduce((c, a) => c + a, 0)
 
+  // Form 8995 line 16 prints the loss as a negative number: accept either sign.
   priorYearQbiLoss = (): number =>
-    Math.max(0, this.info.priorYearQbiLossCarryforward ?? 0)
+    Math.abs(this.info.priorYearQbiLossCarryforward ?? 0)
 
   toString = (): string => `
     Form 1040 generated from information:

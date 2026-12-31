@@ -1146,8 +1146,9 @@ export interface Information<D = Date> {
    */
   marketplace1095As?: Form1095A[]
   /**
-   * Qualified business loss carried forward from the prior year (prior-year
-   * Form 8995, line 16). Enter as a positive number. Flows to Form 8995 line 3.
+   * Qualified business loss carried forward from the prior year: line 16 of
+   * the prior-year Form 8995, or Schedule C (Form 8995-A) if Form 8995-A was
+   * filed. Either sign is accepted. Flows to Form 8995 line 3.
    */
   priorYearQbiLossCarryforward?: number
   /**

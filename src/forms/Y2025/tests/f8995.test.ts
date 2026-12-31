@@ -39,6 +39,12 @@ const k1 = (name: string, section199AQBI: number): ScheduleK1Form1065 => ({
   section199AQBI
 })
 
+const withWages = (
+  name: string,
+  section199AQBI: number,
+  w2Wages: number
+): ScheduleK1Form1065 => ({ ...k1(name, section199AQBI), w2Wages })
+
 const makeReturn = (
   wages: number,
   k1s: ScheduleK1Form1065[],
@@ -122,6 +128,34 @@ describe('Prior-year QBI loss carryforward (2025)', () => {
     expect(f1040.l13a()).toBe(400)
   })
 
+  it('accepts the amount with the minus sign printed on line 16', () => {
+    const f1040 = makeReturn(100000, [k1('Gain', 10000)], -8000)
+    expect(f1040.f8995?.l3()).toBe(-8000)
+    expect(f1040.f8995?.l4()).toBe(2000)
+    expect(f1040.l13a()).toBe(400)
+
+    // The part that is not used still reaches line 16.
+    const unused = makeReturn(100000, [k1('Gain', 10000)], -12000)
+    expect(unused.f8995?.l16()).toBe(-2000)
+  })
+
+  it('adds to a loss from the current year', () => {
+    const f1040 = makeReturn(400000, [k1('Loss', -3000)], 2000)
+    expect(f1040.f8995?.l2()).toBe(-3000)
+    expect(f1040.f8995?.l3()).toBe(-2000)
+    expect(f1040.f8995?.l16()).toBe(-5000)
+    expect(f1040.l13a()).toBe(0)
+  })
+
+  it('uses Form 8995 when it brings QBI to exactly zero', () => {
+    const f1040 = makeReturn(400000, [k1('Gain', 10000)], 10000)
+    expect(f1040.f8995).toBeInstanceOf(F8995)
+    expect(f1040.f8995).not.toBeInstanceOf(F8995A)
+    expect(f1040.f8995?.l4()).toBe(0)
+    expect(f1040.f8995?.l16()).toBe(0)
+    expect(f1040.l13a()).toBe(0)
+  })
+
   it('carries the unused part forward again on line 16', () => {
     for (const wages of [100000, 400000]) {
       const f1040 = makeReturn(wages, [k1('Gain', 10000)], 12000)
@@ -142,10 +176,7 @@ describe('Prior-year QBI loss carryforward (2025)', () => {
   it('is netted against each business on Form 8995-A', () => {
     const f1040 = makeReturn(
       400000,
-      [
-        { ...k1('Large', 30000), w2Wages: 50000 },
-        { ...k1('Small', 10000), w2Wages: 50000 }
-      ],
+      [withWages('Large', 30000, 50000), withWages('Small', 10000, 50000)],
       8000
     )
     const f8995a = f1040.f8995 as F8995A
@@ -154,17 +185,23 @@ describe('Prior-year QBI loss carryforward (2025)', () => {
     expect(f8995a.l2b()).toBe(8000)
     expect(f1040.l13a()).toBeCloseTo(6400, 6)
   })
+
+  it('is netted together with a loss from the current year on Form 8995-A', () => {
+    const f1040 = makeReturn(
+      400000,
+      [withWages('Gain', 10000, 50000), k1('Loss', -3000)],
+      4000
+    )
+    const f8995a = f1040.f8995 as F8995A
+    expect(f8995a).toBeInstanceOf(F8995A)
+    expect(f8995a.l2a()).toBe(3000)
+    expect(f1040.l13a()).toBeCloseTo(600, 6)
+  })
 })
 
 // 2025 Schedule C (Form 8995-A): losses are apportioned among all businesses
 // with positive QBI in proportion to that QBI, before lines 2 to 15.
 describe('Form 8995-A QBI loss netting (2025)', () => {
-  const withWages = (
-    name: string,
-    section199AQBI: number,
-    w2Wages: number
-  ): ScheduleK1Form1065 => ({ ...k1(name, section199AQBI), w2Wages })
-
   const form8995A = (f1040: F1040): F8995A => {
     expect(f1040.f8995).toBeInstanceOf(F8995A)
     return f1040.f8995 as F8995A
