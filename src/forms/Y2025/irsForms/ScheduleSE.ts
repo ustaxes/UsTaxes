@@ -2,7 +2,7 @@ import F1040Attachment from './F1040Attachment'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import { sumFields } from 'ustaxes/core/irsForms/util'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 import { fica } from '../data/federal'
 import type { Person } from 'ustaxes/core/data'
 import { PersonRole } from 'ustaxes/core/data'
@@ -183,7 +183,7 @@ export default class ScheduleSE extends F1040Attachment {
     this.person()?.ssid,
     false, // Minister
     this.l1a(),
-    this.l1b(),
+    unsigned(this.l1b()),
     this.l2(),
     this.l3(),
     this.l4a(),
@@ -211,7 +211,7 @@ export default class ScheduleSE extends F1040Attachment {
     text('topmostSubform[0].Page1[0].f1_2[0]', this.person()?.ssid),
     checkbox('topmostSubform[0].Page1[0].c1_1[0]', false),
     text('topmostSubform[0].Page1[0].f1_3[0]', this.l1a()),
-    text('topmostSubform[0].Page1[0].f1_4[0]', this.l1b()),
+    parenthesized('topmostSubform[0].Page1[0].f1_4[0]', this.l1b()),
     text('topmostSubform[0].Page1[0].f1_5[0]', this.l2()),
     text('topmostSubform[0].Page1[0].f1_6[0]', this.l3()),
     text('topmostSubform[0].Page1[0].f1_7[0]', this.l4a()),

@@ -8,7 +8,7 @@ import type F8949 from './F8949'
 import F1040Attachment from './F1040Attachment'
 import type F1040 from './F1040'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text, checkbox } from 'ustaxes/core/pdfFiller'
+import { text, checkbox, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 import SDTaxWorksheet from './worksheets/SDTaxWorksheet'
 import QualDivAndCGWorksheet from './worksheets/SDQualifiedAndCapGains'
 export default class ScheduleD extends F1040Attachment {
@@ -309,7 +309,7 @@ export default class ScheduleD extends F1040Attachment {
     this.l19(),
     this.l20() === true,
     this.l20() === false,
-    this.l21(),
+    unsigned(this.l21()),
     this.l22() === true,
     this.l22() === false
   ]
@@ -468,7 +468,7 @@ export default class ScheduleD extends F1040Attachment {
     text('topmostSubform[0].Page2[0].f2_03[0]', this.l19()),
     checkbox('topmostSubform[0].Page2[0].c2_2[0]', this.l20() === true),
     checkbox('topmostSubform[0].Page2[0].c2_2[1]', this.l20() === false),
-    text(
+    parenthesized(
       'topmostSubform[0].Page2[0].TagCorrectingSubform[0].f2_04[0]',
       this.l21()
     ),

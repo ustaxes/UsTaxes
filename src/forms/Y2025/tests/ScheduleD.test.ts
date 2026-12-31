@@ -47,8 +47,11 @@ describe('ScheduleD', () => {
     // 2025 PDF: f1_21 is line 6 and f1_42 is line 14 (the carryovers);
     // f1_19 is line 4 (Forms 6252, 4684, 6781, 8824) and f1_39 is line 11
     // (Form 4797 and others).
-    expect(pdf.get('topmostSubform[0].Page1[0].f1_21[0]')).toBe(-1000)
-    expect(pdf.get('topmostSubform[0].Page1[0].f1_42[0]')).toBe(-2000)
+    // Lines 6, 14 and 21 are printed inside parentheses, so they are
+    // filled without their sign.
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_21[0]')).toBe(1000)
+    expect(pdf.get('topmostSubform[0].Page1[0].f1_42[0]')).toBe(2000)
+    expect(pdf.get('topmostSubform[0].Page2[0].f2_4[0]')).toBe(3000)
     expect(pdf.get('topmostSubform[0].Page1[0].f1_19[0]')).toBeUndefined()
     expect(pdf.get('topmostSubform[0].Page1[0].f1_39[0]')).toBeUndefined()
     expect(f1040.scheduleD.l7()).toBe(-1000)

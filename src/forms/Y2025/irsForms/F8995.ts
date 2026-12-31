@@ -2,7 +2,7 @@ import F1040Attachment from './F1040Attachment'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { FilingStatus } from 'ustaxes/core/data'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text } from 'ustaxes/core/pdfFiller'
+import { text, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 import { qualifiedBuisinessIncomeDeduction } from '../data/federal'
 import type F1040 from './F1040'
 import _ from 'lodash'
@@ -125,11 +125,11 @@ export default class F8995 extends F1040Attachment {
     this.k1sOnCopy()[4]?.partnershipEin,
     this.k1sOnCopy()[4]?.section199AQBI,
     this.firstCopy(this.l2()),
-    this.firstCopy(this.l3()),
+    unsigned(this.firstCopy(this.l3())),
     this.firstCopy(this.l4()),
     this.firstCopy(this.l5()),
     this.firstCopy(this.l6()),
-    this.firstCopy(this.l7()),
+    unsigned(this.firstCopy(this.l7())),
     this.firstCopy(this.l8()),
     this.firstCopy(this.l9()),
     this.firstCopy(this.l10()),
@@ -138,8 +138,8 @@ export default class F8995 extends F1040Attachment {
     this.firstCopy(this.l13()),
     this.firstCopy(this.l14()),
     this.firstCopy(this.l15()),
-    this.firstCopy(this.l16()),
-    this.firstCopy(this.l17())
+    unsigned(this.firstCopy(this.l16())),
+    unsigned(this.firstCopy(this.l17()))
   ]
 
   // Generated from Y2025 PDF schema + fields() via scripts/migrateToNativeInstructions.ts
@@ -216,14 +216,20 @@ export default class F8995 extends F1040Attachment {
         'topmostSubform[0].Page1[0].Line2_ReadOrder[0].f1_18[0]',
         this.firstCopy(this.l2())
       ),
-      text('topmostSubform[0].Page1[0].f1_19[0]', this.firstCopy(this.l3())),
+      parenthesized(
+        'topmostSubform[0].Page1[0].f1_19[0]',
+        this.firstCopy(this.l3())
+      ),
       text('topmostSubform[0].Page1[0].f1_20[0]', this.firstCopy(this.l4())),
       text('topmostSubform[0].Page1[0].f1_21[0]', this.firstCopy(this.l5())),
       text(
         'topmostSubform[0].Page1[0].Line6_ReadOrder[0].f1_22[0]',
         this.firstCopy(this.l6())
       ),
-      text('topmostSubform[0].Page1[0].f1_23[0]', this.firstCopy(this.l7())),
+      parenthesized(
+        'topmostSubform[0].Page1[0].f1_23[0]',
+        this.firstCopy(this.l7())
+      ),
       text('topmostSubform[0].Page1[0].f1_24[0]', this.firstCopy(this.l8())),
       text('topmostSubform[0].Page1[0].f1_25[0]', this.firstCopy(this.l9())),
       text('topmostSubform[0].Page1[0].f1_26[0]', this.firstCopy(this.l10())),
@@ -232,8 +238,14 @@ export default class F8995 extends F1040Attachment {
       text('topmostSubform[0].Page1[0].f1_29[0]', this.firstCopy(this.l13())),
       text('topmostSubform[0].Page1[0].f1_30[0]', this.firstCopy(this.l14())),
       text('topmostSubform[0].Page1[0].f1_31[0]', this.firstCopy(this.l15())),
-      text('topmostSubform[0].Page1[0].f1_32[0]', this.firstCopy(this.l16())),
-      text('topmostSubform[0].Page1[0].f1_33[0]', this.firstCopy(this.l17()))
+      parenthesized(
+        'topmostSubform[0].Page1[0].f1_32[0]',
+        this.firstCopy(this.l16())
+      ),
+      parenthesized(
+        'topmostSubform[0].Page1[0].f1_33[0]',
+        this.firstCopy(this.l17())
+      )
     ]
   }
 }

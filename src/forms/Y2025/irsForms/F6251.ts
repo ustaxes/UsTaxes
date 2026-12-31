@@ -3,7 +3,7 @@ import type { F1099IntData, F1099DivData } from 'ustaxes/core/data'
 import { FilingStatus, PersonRole } from 'ustaxes/core/data'
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
-import { text } from 'ustaxes/core/pdfFiller'
+import { text, parenthesized, unsigned } from 'ustaxes/core/pdfFiller'
 import federalBrackets, { amt } from '../data/federal'
 
 type Part3 = Partial<{
@@ -472,11 +472,11 @@ export default class F6251 extends F1040Attachment {
       this.l1a(),
       this.l1b(),
       this.l2a(),
-      this.l2b(),
+      unsigned(this.l2b()),
       this.l2c(),
       this.l2d(),
       this.l2e(),
-      this.l2f(),
+      unsigned(this.l2f()),
       this.l2g(),
       this.l2h(),
       this.l2i(),
@@ -489,7 +489,7 @@ export default class F6251 extends F1040Attachment {
       this.l2p(),
       this.l2q(),
       this.l2r(),
-      this.l2s(),
+      unsigned(this.l2s()),
       this.l2t(),
       this.l3(),
       this.l4(),
@@ -547,11 +547,11 @@ export default class F6251 extends F1040Attachment {
       text('topmostSubform[0].Page1[0].f1_3[0]', this.l1a()),
       text('topmostSubform[0].Page1[0].f1_4[0]', this.l1b()),
       text('topmostSubform[0].Page1[0].f1_5[0]', this.l2a()),
-      text('topmostSubform[0].Page1[0].f1_6[0]', this.l2b()),
+      parenthesized('topmostSubform[0].Page1[0].f1_6[0]', this.l2b()),
       text('topmostSubform[0].Page1[0].f1_7[0]', this.l2c()),
       text('topmostSubform[0].Page1[0].f1_8[0]', this.l2d()),
       text('topmostSubform[0].Page1[0].f1_9[0]', this.l2e()),
-      text('topmostSubform[0].Page1[0].f1_10[0]', this.l2f()),
+      parenthesized('topmostSubform[0].Page1[0].f1_10[0]', this.l2f()),
       text('topmostSubform[0].Page1[0].f1_11[0]', this.l2g()),
       text('topmostSubform[0].Page1[0].f1_12[0]', this.l2h()),
       text('topmostSubform[0].Page1[0].f1_13[0]', this.l2i()),
@@ -564,7 +564,7 @@ export default class F6251 extends F1040Attachment {
       text('topmostSubform[0].Page1[0].f1_20[0]', this.l2p()),
       text('topmostSubform[0].Page1[0].f1_21[0]', this.l2q()),
       text('topmostSubform[0].Page1[0].f1_22[0]', this.l2r()),
-      text('topmostSubform[0].Page1[0].f1_23[0]', this.l2s()),
+      parenthesized('topmostSubform[0].Page1[0].f1_23[0]', this.l2s()),
       text('topmostSubform[0].Page1[0].f1_24[0]', this.l2t()),
       text('topmostSubform[0].Page1[0].f1_25[0]', this.l3()),
       text('topmostSubform[0].Page1[0].f1_26[0]', this.l4()),
