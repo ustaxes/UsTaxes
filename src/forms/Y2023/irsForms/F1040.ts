@@ -427,7 +427,7 @@ export default class F1040 extends F1040Base {
   l25a = (): number =>
     this.validW2s().reduce((res, w2) => res + w2.fedWithholding, 0)
 
-  // tax withheld from 1099s
+  // tax withheld from 1099s, including the 1099-Rs entered on the IRA page
   l25b = (): number =>
     this.f1099rs().reduce(
       (res, f1099) => res + f1099.form.federalIncomeTaxWithheld,
@@ -435,6 +435,10 @@ export default class F1040 extends F1040Base {
     ) +
     this.f1099ssas().reduce(
       (res, f1099) => res + f1099.form.federalIncomeTaxWithheld,
+      0
+    ) +
+    this.info.individualRetirementArrangements.reduce(
+      (res, ira) => res + ira.federalIncomeTaxWithheld,
       0
     )
 
