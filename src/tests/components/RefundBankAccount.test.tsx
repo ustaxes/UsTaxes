@@ -99,6 +99,21 @@ describe('RefundBankAccount', () => {
     )
   })
 
+  it('rejects a negative amount to apply to estimated tax', async () => {
+    const [store, component] = testComponent('Y2025')
+    const result = render(component)
+    await fillBankDetails(result)
+    userEvent.type(await result.findByLabelText(estimatedTaxLabel), '-5')
+    fireEvent.click(await result.findByRole('button', { name: /Save/ }))
+
+    expect(
+      await result.findByText('Input must be greater than or equal to $0')
+    ).toBeInTheDocument()
+    expect(
+      new TaxesStateMethods(store.getState()).info().refund
+    ).toBeUndefined()
+  })
+
   it('leaves the amount unset when the field is blank', async () => {
     const [store, component] = testComponent('Y2025')
     const result = render(component)

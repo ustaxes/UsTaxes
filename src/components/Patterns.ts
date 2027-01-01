@@ -113,6 +113,17 @@ export const Patterns = {
     '$',
     2
   ),
+  nonNegativeCurrency: numeric(
+    /[0-9]+(\.[0-9]{1,2})?/,
+    'Input should be a numeric value',
+    0,
+    undefined,
+    undefined,
+    '_',
+    true,
+    '$',
+    2
+  ),
   bankAccount: numeric(
     /[0-9]{4,17}/,
     'Input should be filled with 4-17 digits',
