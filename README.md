@@ -129,6 +129,12 @@ To build executables, run `npm run desktop-release`.
 
 Please reach out to us on our [discord][discord-url] if you run into any problems, or [file an issue][github-issues]. Thank you for your support!
 
+### Optional AI assistance
+
+The [UsTaxes agent skill](.agents/skills/ustaxes/SKILL.md) guides assistants through the browser interview. To try it without sharing a return, open this repository in an assistant that supports agent skills and ask `Use the ustaxes skill to show me how to check which boxes I can enter for a W-2 in the selected year. Use only the source code.`
+
+External assistants and tools may send browser or file contents to their providers. Check what they can access before granting permission. Keep returns, backups and personal identifiers out of chat.
+
 [netlify-badge]: https://api.netlify.com/api/v1/badges/41efe456-a85d-4fed-9fcf-55fe4d5aa7fa/deploy-status
 [netlify-url]: https://app.netlify.com/sites/peaceful-joliot-d51349/deploys
 [cargo-docs]: https://doc.rust-lang.org/cargo/getting-started/installation.html
