@@ -1,4 +1,5 @@
 import F1040Attachment from './F1040Attachment'
+import { PersonRole } from 'ustaxes/core/data'
 import type { Field, FillInstructions } from 'ustaxes/core/pdfFiller'
 import { fica } from '../data/federal'
 
@@ -19,12 +20,10 @@ export default class F4137 extends F1040Attachment {
   tag = 'f4137'
   sequenceIndex = 22
 
-  isNeeded = (): boolean =>
-    (this.f1040.info.otherEarnedIncome?.unreportedTips ?? 0) > 0
+  isNeeded = (): boolean => this.unreportedTips() > 0
 
   /** Total unreported tips subject to FICA (Form 4137 line 5 equivalent). */
-  unreportedTips = (): number =>
-    this.f1040.info.otherEarnedIncome?.unreportedTips ?? 0
+  unreportedTips = (): number => this.f1040.unreportedTips() ?? 0
 
   /**
    * Line 6: Unreported tip wages included in the Medicare wage base.
@@ -36,15 +35,21 @@ export default class F4137 extends F1040Attachment {
     return tips > 0 ? tips : undefined
   }
 
+  /** The person who received the tips. Form 4137 is filed per person. */
+  personRole = (): PersonRole.PRIMARY | PersonRole.SPOUSE =>
+    this.f1040.info.otherEarnedIncome?.unreportedTipsPersonRole ??
+    PersonRole.PRIMARY
+
   /**
    * Line 10: Unreported tips subject to social security tax, capped by what
-   * is left of the wage base after W-2 social security wages. Form 8919
-   * line 8 and Schedule SE line 8b use it.
+   * is left of the wage base after this person's W-2 social security wages.
+   * The same person's Form 8919 line 8 and Schedule SE line 8b use it.
    */
   l10 = (): number | undefined => {
     if (!this.isNeeded()) return undefined
     const totalSSWages = this.f1040
       .validW2s()
+      .filter((w2) => w2.personRole === this.personRole())
       .reduce((sum, w2) => sum + w2.ssWages, 0)
     const remainingSSCapacity = Math.max(
       0,

@@ -196,7 +196,7 @@ export default class F1040 extends F1040Base {
       this.f4797 = new F4797(this)
     }
 
-    if ((this.info.otherEarnedIncome?.unreportedTips ?? 0) > 0) {
+    if ((this.unreportedTips() ?? 0) > 0) {
       this.f4137 = new F4137(this)
     }
 
@@ -358,6 +358,18 @@ export default class F1040 extends F1040Base {
         k1.personRole === PersonRole.PRIMARY
     )
 
+  /**
+   * Unreported tips that belong on this return. As with K-1s, a spouse's
+   * tips are only reported on a joint return.
+   */
+  unreportedTips = (): number | undefined => {
+    const income = this.info.otherEarnedIncome
+    return this.info.taxPayer.filingStatus === FilingStatus.MFJ ||
+      income?.unreportedTipsPersonRole !== PersonRole.SPOUSE
+      ? income?.unreportedTips
+      : undefined
+  }
+
   k1sWithInterest = (): ScheduleK1Form1065[] =>
     this.validK1s().filter((k1) => k1.interestIncome > 0)
 
@@ -439,7 +451,7 @@ export default class F1040 extends F1040Base {
   l1a = (): number => this.wages()
   l1b = (): number | undefined =>
     this.info.otherEarnedIncome?.householdEmployeeWages
-  l1c = (): number | undefined => this.info.otherEarnedIncome?.unreportedTips
+  l1c = (): number | undefined => this.unreportedTips()
   l1d = (): number | undefined =>
     this.info.otherEarnedIncome?.medicaidWaiverPayments
   l1e = (): number | undefined => this.f2441.taxableBenefits()

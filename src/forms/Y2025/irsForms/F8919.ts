@@ -29,14 +29,17 @@ export default class F8919 extends F1040Attachment {
   l7 = (): number => fica.maxIncomeSSTaxApplies
 
   // Line 8: Social security wages from this person's Form(s) W-2 (box 3),
-  // plus Form 4137 line 10.
+  // plus their Form 4137 line 10.
   // TODO: box 7 social security tips and tier 1 RRTA compensation aren't in
   // the data model separately.
-  l8 = (): number =>
-    this.f1040
+  l8 = (): number => {
+    const { f4137 } = this.f1040
+    const tips = f4137?.personRole() === PersonRole.PRIMARY ? f4137.l10() : 0
+    return this.f1040
       .validW2s()
       .filter((w2) => w2.personRole === PersonRole.PRIMARY)
-      .reduce((sum, w2) => sum + w2.ssWages, 0) + (this.f1040.f4137?.l10() ?? 0)
+      .reduce((sum, w2) => sum + w2.ssWages, tips ?? 0)
+  }
 
   // Line 9: Subtract line 8 from line 7; if line 8 is more, enter 0.
   l9 = (): number => Math.max(0, this.l7() - this.l8())
