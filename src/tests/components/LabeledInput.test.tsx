@@ -44,12 +44,13 @@ describe('LabeledInput precision', () => {
     expect(screen.getByTestId('amount-value')).toHaveTextContent(/^-1500\.25$/)
   })
 
-  it('keeps number-pattern inputs whole numbers', () => {
+  it('preserves the entered decimal for number-pattern validation', () => {
     render(<Inputs />)
     fireEvent.change(screen.getByLabelText('Count'), {
       target: { value: '12.34' }
     })
-    expect(screen.getByTestId('count-value')).toHaveTextContent(/^12$/)
+    expect(screen.getByTestId('count-value')).toHaveTextContent(/^12\.34$/)
+    expect(Patterns.number.regexp?.test('12.34')).toBe(false)
   })
 
   it('validates the entire currency string while allowing losses', () => {
