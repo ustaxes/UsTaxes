@@ -43,6 +43,10 @@ export const stringToDateInfo = <I extends Information<string>>(
   info: I
 ): Information<Date> => ({
   ...info,
+  f1098s: info.f1098s?.map((f) => ({
+    ...f,
+    originationDate: new Date(f.originationDate)
+  })),
   healthSavingsAccounts: info.healthSavingsAccounts.map((h) => ({
     ...h,
     startDate: new Date(h.startDate),
@@ -64,6 +68,10 @@ export const infoToStringInfo = <I extends Information<Date>>(
   info: I
 ): Information<string> => ({
   ...info,
+  f1098s: info.f1098s?.map((f) => ({
+    ...f,
+    originationDate: f.originationDate.toISOString()
+  })),
   healthSavingsAccounts: info.healthSavingsAccounts.map((h) => ({
     ...h,
     startDate: h.startDate.toISOString(),
