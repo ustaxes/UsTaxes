@@ -129,7 +129,7 @@ export default function RefundBankAccount(): ReactElement {
               label={`Amount of your overpayment to apply to ${
                 year + 1
               } estimated tax (leave blank to have it all refunded)`}
-              patternConfig={Patterns.currency}
+              patternConfig={Patterns.nonNegativeCurrency}
               name="appliedToEstimatedTax"
               required={false}
             />
