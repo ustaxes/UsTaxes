@@ -215,23 +215,15 @@ export default class F1040 extends F1040Base {
     // Choose Form 8995 or 8995-A last: taxable income before QBI reads
     // forms set up above (Form 4797 in AGI, Form 4137 in Schedule 1-A,
     // Form 4952 in itemized deductions).
-    if (this.totalQbi() - this.priorYearQbiLoss() > 0) {
-      const formAMinAmount = getF8995PhaseOutIncome(
-        this.info.taxPayer.filingStatus
-      )
-      // Form 8995 is for taxable income at or below the threshold.
-      if (this.taxableIncomeBeforeQbi() > formAMinAmount) {
-        this.f8995 = new F8995A(this)
-      } else {
-        this.f8995 = new F8995(this)
-      }
-    } else if (
+    if (
       this.priorYearQbiLoss() > 0 ||
       this.validK1s().some((k1) => k1.section199AQBI !== 0)
     ) {
-      // Net QBI loss: no deduction, but line 16 carries the loss forward.
-      // It goes on Form 8995 even above the Form 8995-A threshold.
-      this.f8995 = new F8995(this)
+      const threshold = getF8995PhaseOutIncome(this.info.taxPayer.filingStatus)
+      this.f8995 =
+        this.taxableIncomeBeforeQbi() > threshold
+          ? new F8995A(this)
+          : new F8995(this)
     }
   }
 
@@ -306,6 +298,7 @@ export default class F1040 extends F1040Base {
       this.f8959,
       this.f8960,
       this.f8995,
+      this.f8995 instanceof F8995A ? this.f8995.scheduleC : undefined,
       this.schedule1,
       this.schedule1A,
       this.schedule2,

@@ -112,12 +112,51 @@ describe('Form 8995 QBI losses (2025)', () => {
     expect(lossReturn.l13a()).toBe(0)
   })
 
-  it('reports a net loss on Form 8995 even above the 8995-A threshold', () => {
+  it('carries excess losses on Schedule C above the threshold', () => {
     const f1040 = makeReturn(400000, [k1('Gain', 10000), k1('Loss', -14000)])
-    expect(f1040.f8995).toBeInstanceOf(F8995)
-    expect(f1040.f8995).not.toBeInstanceOf(F8995A)
-    expect(f1040.f8995?.l16()).toBe(-4000)
+    expect(f1040.f8995).toBeInstanceOf(F8995A)
+    const schedule = f1040.schedules().find((f) => f.tag === 'f8995ac')
+    expect(schedule?.fields().slice(2, 10)).toEqual([
+      'Gain',
+      10000,
+      10000,
+      0,
+      'Loss',
+      -14000,
+      undefined,
+      0
+    ])
+    expect(schedule?.fields().slice(-5)).toEqual([0, 14000, 10000, 10000, 4000])
     expect(f1040.l13a()).toBe(0)
+  })
+
+  it('attaches Schedule C only for losses on Form 8995-A', () => {
+    const schedules = (f: F1040) =>
+      f.schedules().filter((form) => form.tag === 'f8995ac')
+    expect(schedules(makeReturn(100000, [], 8000))).toHaveLength(0)
+    expect(schedules(makeReturn(400000, [k1('Gain', 5000)]))).toHaveLength(0)
+    expect(
+      schedules(makeReturn(400000, [], 8000))[0]
+        .fields()
+        .slice(-5)
+    ).toEqual([8000, 8000, 0, 0, 8000])
+    const forms = schedules(
+      makeReturn(
+        400000,
+        [k1('A', 30000), k1('B', -2000), k1('C', -3000), k1('D', 10000)],
+        3000
+      )
+    )
+    expect(forms).toHaveLength(2)
+    expect(forms[0].fields().slice(2, 6)).toEqual(['A', 30000, 6000, 24000])
+    expect(forms[0].fields().slice(-5)).toEqual([3000, 8000, 40000, 8000, 0])
+    expect(forms[1].fields().slice(2, 6)).toEqual(['D', 10000, 2000, 8000])
+    expect(
+      forms[1]
+        .fields()
+        .slice(-5)
+        .every((v) => v === undefined)
+    ).toBe(true)
   })
 
   it('attaches no Form 8995 when no K-1 has QBI', () => {
@@ -146,7 +185,7 @@ describe('Prior-year QBI loss carryforward (2025)', () => {
   })
 
   it('adds to a loss from the current year', () => {
-    const f1040 = makeReturn(400000, [k1('Loss', -3000)], 2000)
+    const f1040 = makeReturn(100000, [k1('Loss', -3000)], 2000)
     expect(f1040.f8995?.l2()).toBe(-3000)
     expect(f1040.f8995?.l3()).toBe(-2000)
     expect(f1040.f8995?.l16()).toBe(-5000)
@@ -154,7 +193,7 @@ describe('Prior-year QBI loss carryforward (2025)', () => {
   })
 
   it('uses Form 8995 when it brings QBI to exactly zero', () => {
-    const f1040 = makeReturn(400000, [k1('Gain', 10000)], 10000)
+    const f1040 = makeReturn(100000, [k1('Gain', 10000)], 10000)
     expect(f1040.f8995).toBeInstanceOf(F8995)
     expect(f1040.f8995).not.toBeInstanceOf(F8995A)
     expect(f1040.f8995?.l4()).toBe(0)
@@ -163,13 +202,11 @@ describe('Prior-year QBI loss carryforward (2025)', () => {
   })
 
   it('carries the unused part forward again on line 16', () => {
-    for (const wages of [100000, 400000]) {
-      const f1040 = makeReturn(wages, [k1('Gain', 10000)], 12000)
-      expect(f1040.f8995).not.toBeInstanceOf(F8995A)
-      expect(f1040.f8995?.l4()).toBe(0)
-      expect(f1040.f8995?.l16()).toBe(-2000)
-      expect(f1040.l13a()).toBe(0)
-    }
+    const f1040 = makeReturn(100000, [k1('Gain', 10000)], 12000)
+    expect(f1040.f8995).not.toBeInstanceOf(F8995A)
+    expect(f1040.f8995?.l4()).toBe(0)
+    expect(f1040.f8995?.l16()).toBe(-2000)
+    expect(f1040.l13a()).toBe(0)
   })
 
   it('keeps the carryforward in a year without QBI', () => {
