@@ -36,11 +36,14 @@ export default class Schedule3 extends F1040Attachment {
   l2 = (): number | undefined => this.f1040.f2441.credit()
   l3 = (): number | undefined => this.f1040.f8863?.l19()
   l4 = (): number | undefined => this.f1040.f8880?.credit()
-  l5a = (): number | undefined => this.f1040.f5695?.l15()
-  // Line 5a: residential clean energy credit (Form 5695 Part I).
-  // Line 5b: energy efficient home improvement credit (Form 5695 Part II).
+  // Line 5a: residential clean energy credit (Form 5695 Part I, line 15).
+  l5a = (): number | undefined => {
+    const credit = this.f1040.f5695?.l15() ?? 0
+    return credit > 0 ? credit : undefined
+  }
+  // Line 5b: energy efficient home improvement credit (Form 5695 line 32).
   l5b = (): number | undefined => {
-    const credit = this.f1040.f5695?.l14PartII() ?? 0
+    const credit = this.f1040.f5695?.l32() ?? 0
     return credit > 0 ? credit : undefined
   }
   l6a = (): number | undefined => undefined // TODO: other credits

@@ -38,6 +38,9 @@ const Urls = {
   Y2021: {
     credits: `/Y2021/credits`
   },
+  Y2025: {
+    energyCredits: `/Y2025/energycredits`
+  },
   default: ''
 }
 

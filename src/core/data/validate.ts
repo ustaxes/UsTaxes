@@ -91,3 +91,5 @@ export const editHSAAction =
   fns.EditHSAAction as ValidateFunction<types.EditHSAAction>
 export const editCreditAction =
   fns.EditCreditAction as ValidateFunction<types.EditCreditAction>
+export const residentialEnergy =
+  fns.ResidentialEnergy as ValidateFunction<types.ResidentialEnergy>
