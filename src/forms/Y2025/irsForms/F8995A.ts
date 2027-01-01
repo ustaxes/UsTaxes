@@ -1,4 +1,5 @@
 import F8995, { getF8995PhaseOutIncome } from './F8995'
+import F8995AC from './F8995AC'
 
 import type { FormTag } from 'ustaxes/core/irsForms/Form'
 import type { ScheduleK1Form1065 } from 'ustaxes/core/data'
@@ -27,19 +28,10 @@ export default class F8995A extends F8995 {
   applicableK1s = () =>
     this.f1040.validK1s().filter((k1) => k1.section199AQBI > 0)
 
-  /**
-   * Schedule C (Form 8995-A), loss netting: the losses of every business are
-   * apportioned among all businesses with positive QBI, on any copy of the
-   * form, in proportion to their QBI. The loss carried forward from the prior
-   * year is netted the same way.
-   */
-  // TODO: Fill the Schedule C (Form 8995-A) PDF
-  adjustedQbi = (k1?: ScheduleK1Form1065): number | undefined => {
-    if (k1 === undefined) return undefined
-    const gains = sumFields(this.applicableK1s().map((k) => k.section199AQBI))
-    const losses = this.f1040.totalQbi() - this.f1040.priorYearQbiLoss() - gains
-    return Math.max(0, k1.section199AQBI + (losses * k1.section199AQBI) / gains)
-  }
+  readonly scheduleC = new F8995AC(this.f1040)
+
+  adjustedQbi = (k1?: ScheduleK1Form1065): number | undefined =>
+    k1 === undefined ? undefined : this.scheduleC.adjustedQbi(k1)
 
   copies = (): F8995A[] =>
     this.extraCopies().map((index) => new F8995A(this.f1040, index))
