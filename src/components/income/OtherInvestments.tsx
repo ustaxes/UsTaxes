@@ -170,7 +170,7 @@ export const OtherInvestments = (): ReactElement => {
                 />
                 <LabeledInput
                   label="Fee / comissions at purchase"
-                  patternConfig={Patterns.number}
+                  patternConfig={Patterns.currency}
                   name="openFee"
                 />
                 <LabeledInput
@@ -180,7 +180,7 @@ export const OtherInvestments = (): ReactElement => {
                 />
                 <LabeledInput
                   label="Fee / comissions at sale"
-                  patternConfig={Patterns.number}
+                  patternConfig={Patterns.currency}
                   name="closeFee"
                 />
               </>
