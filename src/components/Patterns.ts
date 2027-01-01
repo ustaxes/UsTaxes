@@ -35,7 +35,7 @@ const numeric = (
   mask = '_',
   thousandSeparator = false,
   prefix = '',
-  decimalScale: number | undefined = 0
+  decimalScale: number | undefined = undefined
 ): NumericPattern => ({
   inputType: 'numeric',
   regexp,
@@ -103,7 +103,7 @@ export const Patterns = {
     '##-#######'
   ),
   currency: numeric(
-    /[0-9]+(\.[0-9]{1,2})?/,
+    /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/,
     'Input should be a numeric value',
     undefined,
     undefined,
